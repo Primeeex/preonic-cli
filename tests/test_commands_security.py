@@ -60,8 +60,11 @@ class TestSecurityCommand:
         result = runner.invoke(
             app,
             [
-                "security", "hash", "hello",
-                "--verify", "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+                "security",
+                "hash",
+                "hello",
+                "--verify",
+                "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
             ],
         )
         assert result.exit_code == 0
@@ -80,7 +83,9 @@ class TestSecurityCommand:
 
     def test_token_custom(self, runner: CliRunner) -> None:
         app = create_app()
-        result = runner.invoke(app, ["security", "token", "--length", "16", "--type", "urlsafe", "--count", "3"])
+        result = runner.invoke(
+            app, ["security", "token", "--length", "16", "--type", "urlsafe", "--count", "3"]
+        )
         assert result.exit_code == 0
 
     def test_encrypt_generate_key(self, runner: CliRunner) -> None:
@@ -94,6 +99,7 @@ class TestSecurityCommand:
         # First generate a key
         key_result = runner.invoke(app, ["--json", "security", "encrypt", "--generate-key"])
         import json
+
         key_data = json.loads(key_result.output)
         key = key_data["key"]
 

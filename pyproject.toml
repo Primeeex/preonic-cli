@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "preonic"
-version = "0.1.0"
+version = "1.0.0"
 description = "A modern command-line toolkit for everyday tasks."
 readme = "README.md"
 license = "MIT"
@@ -136,7 +136,7 @@ module = ["markdown.*", "PIL.*", "docx.*", "fpdf.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["psutil.*", "cryptography.*", "dns.*"]
+module = ["psutil.*", "cryptography.*", "dns.*", "qrcode.*", "pyzbar.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

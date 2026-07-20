@@ -7,8 +7,6 @@ from typing import TYPE_CHECKING
 from preonic.cli import create_app
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from typer.testing import CliRunner
 
 

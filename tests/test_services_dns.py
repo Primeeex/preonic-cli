@@ -3,15 +3,11 @@
 from __future__ import annotations
 
 import sys
-from typing import TYPE_CHECKING
 
 import pytest
 
 from preonic.exceptions import CommandError
 from preonic.services.dns_service import DNSService
-
-if TYPE_CHECKING:
-    import pytest
 
 
 class TestDNSService:
@@ -40,7 +36,7 @@ class TestDNSService:
     def test_reverse_lookup_not_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import socket
 
-        def mock_gethostbyaddr(ip: str) -> tuple[str, list[str], list[str]]:  # type: ignore[return]
+        def mock_gethostbyaddr(ip: str) -> tuple[str, list[str], list[str]]:
             raise socket.herror("Host not found")
 
         monkeypatch.setattr(socket, "gethostbyaddr", mock_gethostbyaddr)
@@ -56,17 +52,19 @@ class TestDNSService:
 
         class FakeResolverClass:
             @staticmethod
-            def resolve(hostname: str, record_type: str) -> list:
+            def resolve(hostname: str, record_type: str) -> list[object]:
                 if record_type == "MX":
                     return [FakeMX()]
                 raise Exception("Unexpected record type")
 
         class FakeException:
-            class DNSException(Exception):
+            class DNSError(Exception):
                 pass
-            class NoAnswer(DNSException):
+
+            class NoAnswer(DNSError):  # noqa: N818
                 pass
-            class NXDOMAIN(DNSException):
+
+            class NXDOMAIN(DNSError):  # noqa: N818
                 pass
 
         class FakeDns:

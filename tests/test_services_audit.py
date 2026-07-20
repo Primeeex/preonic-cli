@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
 
 from preonic.exceptions import CommandError
-from pathlib import Path
-
 from preonic.services.audit_service import AuditService
 
 
@@ -51,7 +49,6 @@ class TestAuditServiceScan:
         assert results[0]["severity"] == "high"
 
     def test_scan_dangerous_suid(self, tmp_path: Path) -> None:
-        import os
         import stat as stat_mod
 
         p = tmp_path / "suid_binary"

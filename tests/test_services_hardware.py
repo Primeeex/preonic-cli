@@ -20,6 +20,7 @@ class TestHardwareService:
 
     def test_info_no_psutil(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import builtins
+
         original_import = builtins.__import__
 
         def mock_import(name, *args, **kwargs):

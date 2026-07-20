@@ -2,25 +2,18 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import pytest
 
 from preonic.exceptions import CommandError
 from preonic.services.port_scanner_service import PortScannerService
-
-if TYPE_CHECKING:
-    import pytest
 
 
 class TestPortScannerService:
     def test_scan_port_open(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import socket
 
-        real_socket = socket.socket
-
         class FakeSocket:
-            def __init__(self, *args, **kwargs) -> None:
+            def __init__(self, *args: object, **kwargs: object) -> None:
                 pass
 
             def settimeout(self, timeout: float) -> None:
@@ -57,7 +50,7 @@ class TestPortScannerService:
         import socket
 
         class FakeSocket:
-            def __init__(self, *args, **kwargs) -> None:
+            def __init__(self, *args: object, **kwargs: object) -> None:
                 pass
 
             def settimeout(self, timeout: float) -> None:

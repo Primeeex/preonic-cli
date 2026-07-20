@@ -71,10 +71,16 @@ class TestEncryptionService:
 
         orig_import = builtins.__import__
 
-        def mock_import(name: str, *args: object, **kwargs: object) -> object:
+        def mock_import(
+            name: str,
+            globals_: dict[str, object] | None = None,
+            locals_: dict[str, object] | None = None,
+            fromlist: tuple[str, ...] = (),
+            level: int = 0,
+        ) -> object:
             if name == "cryptography" or name.startswith("cryptography."):
                 raise ImportError("No cryptography")
-            return orig_import(name, *args, **kwargs)
+            return orig_import(name, globals_, locals_, fromlist, level)
 
         monkeypatch.setattr(builtins, "__import__", mock_import)
         with pytest.raises(CommandError, match="cryptography is required"):

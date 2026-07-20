@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import pytest
 
 from preonic.exceptions import CommandError
 
-if TYPE_CHECKING:
-    from collections.abc import Generator
-
 
 @pytest.fixture(autouse=True)
-def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
+def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> None:
+    import builtins
+    import sys
+
+    sys.modules.pop("psutil", None)
+
     class FakeProcess:
         def __init__(self) -> None:
             self.info = {"pid": 1, "name": "init", "cpu_percent": 0.0, "memory_percent": 0.1, "create_time": 1000000, "username": "root", "status": "running"}  # fmt: skip
@@ -39,6 +39,7 @@ def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]
                 current = 2400.0
                 min = 800.0
                 max = 4800.0
+
             return Freq()
 
         @staticmethod
@@ -48,6 +49,7 @@ def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]
                 available = 8589934592
                 used = 8589934592
                 percent = 50.0
+
             return Mem()
 
         @staticmethod
@@ -57,6 +59,7 @@ def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]
                 used = 1073741824
                 free = 1073741824
                 percent = 50.0
+
             return Swap()
 
         @staticmethod
@@ -65,6 +68,7 @@ def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]
                 device = "/dev/sda1"
                 mountpoint = "/"
                 fstype = "ext4"
+
             return [Part()]
 
         @staticmethod
@@ -74,6 +78,7 @@ def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]
                 used = 53687091200
                 free = 53687091200
                 percent = 50.0
+
             return Usage()
 
         @staticmethod
@@ -82,6 +87,7 @@ def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]
                 family = 2
                 address = "192.168.1.1"
                 netmask = "255.255.255.0"
+
             return {"eth0": [Addr()]}
 
         @staticmethod
@@ -90,6 +96,7 @@ def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]
                 isup = True
                 speed = 1000
                 mtu = 1500
+
             return {"eth0": Stats()}
 
         @staticmethod
@@ -99,6 +106,7 @@ def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]
                 bytes_recv = 2000000
                 packets_sent = 5000
                 packets_recv = 10000
+
             return Counters()
 
         @staticmethod
@@ -111,6 +119,7 @@ def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]
                 percent = 85.0
                 power_plugged = True
                 secsleft = -1
+
             return Battery()
 
         @staticmethod
@@ -118,7 +127,20 @@ def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]
             proc = FakeProcess()
             return [proc]
 
-    monkeypatch.setattr("preonic.services.system_service.psutil", FakePsutil())
+    original_import = builtins.__import__
+
+    def mock_import(
+        name: str,
+        globals_: dict[str, object] | None = None,
+        locals_: dict[str, object] | None = None,
+        fromlist: tuple[str, ...] = (),
+        level: int = 0,
+    ) -> object:
+        if name == "psutil":
+            return FakePsutil
+        return original_import(name, globals_, locals_, fromlist, level)
+
+    monkeypatch.setattr(builtins, "__import__", mock_import)
 
 
 class TestSystemService:
@@ -135,18 +157,26 @@ class TestSystemService:
         assert data["memory"]["total_bytes"] == 17179869184
 
     def test_info_without_psutil(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr("preonic.services.system_service.psutil", None, raising=False)
-        from preonic.services.system_service import SystemService
-        # Force import error by deleting the imported module
         import builtins
+        import sys
+
+        sys.modules.pop("psutil", None)
         original_import = builtins.__import__
 
-        def mock_import(name, *args, **kwargs):
+        def mock_import(
+            name: str,
+            globals_: dict[str, object] | None = None,
+            locals_: dict[str, object] | None = None,
+            fromlist: tuple[str, ...] = (),
+            level: int = 0,
+        ) -> object:
             if name == "psutil":
                 raise ImportError("No psutil")
-            return original_import(name, *args, **kwargs)
+            return original_import(name, globals_, locals_, fromlist, level)
 
         monkeypatch.setattr(builtins, "__import__", mock_import)
+        from preonic.services.system_service import SystemService
+
         data = SystemService.info()
         assert "os" in data
         assert "cpu" not in data  # psutil not available
@@ -163,12 +193,19 @@ class TestSystemService:
 
     def test_resources_no_psutil(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import builtins
+
         original_import = builtins.__import__
 
-        def mock_import(name, *args, **kwargs):
+        def mock_import(
+            name: str,
+            globals_: dict[str, object] | None = None,
+            locals_: dict[str, object] | None = None,
+            fromlist: tuple[str, ...] = (),
+            level: int = 0,
+        ) -> object:
             if name == "psutil":
                 raise ImportError("No psutil")
-            return original_import(name, *args, **kwargs)
+            return original_import(name, globals_, locals_, fromlist, level)
 
         monkeypatch.setattr(builtins, "__import__", mock_import)
         from preonic.services.system_service import SystemService

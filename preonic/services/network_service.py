@@ -110,7 +110,9 @@ class NetworkService:
             import urllib.error
             import urllib.request
 
-            req = urllib.request.Request("https://api.ipify.org", headers={"User-Agent": "curl/8.0"})
+            req = urllib.request.Request(
+                "https://api.ipify.org", headers={"User-Agent": "curl/8.0"}
+            )
             with urllib.request.urlopen(req, timeout=5) as resp:
                 result: str = resp.read().decode("utf-8").strip()
                 return result

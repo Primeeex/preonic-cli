@@ -2,24 +2,35 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import pytest
 
 from preonic.exceptions import CommandError
 
-if TYPE_CHECKING:
-    from collections.abc import Generator
-
 
 @pytest.fixture(autouse=True)
-def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
+def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> None:
     import builtins
+    import sys
+
+    # Remove psutil from sys.modules so import goes through our mock
+    sys.modules.pop("psutil", None)
 
     class FakeProcess:
         def __init__(self, pid: int, name: str) -> None:
             self.pid = pid
             self._name = name
+
+        @property
+        def info(self) -> dict[str, object]:
+            return {
+                "pid": self.pid,
+                "name": self._name,
+                "cpu_percent": 5.0,
+                "memory_percent": 1.0,
+                "create_time": 1000000.0,
+                "username": "root",
+                "status": "running",
+            }
 
         def name(self) -> str:
             return self._name
@@ -36,9 +47,10 @@ def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]
         def memory_percent(self) -> float:
             return 1.0
 
-        def memory_info(self):
+        def memory_info(self) -> object:
             class MI:
                 rss = 1048576
+
             return MI()
 
         def create_time(self) -> float:
@@ -50,18 +62,18 @@ def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]
         def num_threads(self) -> int:
             return 1
 
-        def connections(self) -> list:
+        def connections(self) -> list[object]:
             return []
 
     class FakePsutil:
-        class NoSuchProcess(Exception):
+        class NoSuchProcess(Exception):  # noqa: N818
             pass
 
-        class AccessDenied(Exception):
+        class AccessDenied(Exception):  # noqa: N818
             pass
 
         @staticmethod
-        def process_iter(attrs: list[str] | None = None):
+        def process_iter(attrs: list[str] | None = None) -> list[FakeProcess]:
             return [
                 FakeProcess(1, "init"),
                 FakeProcess(2, "kthreadd"),
@@ -69,7 +81,7 @@ def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]
             ]
 
         @staticmethod
-        def Process(pid: int):
+        def Process(pid: int) -> FakeProcess:  # noqa: N802
             for p in [FakeProcess(1, "init"), FakeProcess(2, "kthreadd"), FakeProcess(3, "python")]:
                 if p.pid == pid:
                     return p
@@ -77,10 +89,16 @@ def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]
 
     original_import = builtins.__import__
 
-    def mock_import(name: str, *args: object, **kwargs: object) -> object:
+    def mock_import(
+        name: str,
+        globals_: dict[str, object] | None = None,
+        locals_: dict[str, object] | None = None,
+        fromlist: tuple[str, ...] = (),
+        level: int = 0,
+    ) -> object:
         if name == "psutil":
             return FakePsutil
-        return original_import(name, *args, **kwargs)
+        return original_import(name, globals_, locals_, fromlist, level)
 
     monkeypatch.setattr(builtins, "__import__", mock_import)
 
@@ -118,17 +136,24 @@ class TestProcessService:
     def test_get_process_not_found(self) -> None:
         from preonic.services.process_service import ProcessService
 
-        with pytest.raises(Exception):
+        with pytest.raises(CommandError):
             ProcessService.get_process(999)
 
     def test_no_psutil(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import builtins
+
         original_import = builtins.__import__
 
-        def mock_import(name, *args, **kwargs):
+        def mock_import(
+            name: str,
+            globals_: dict[str, object] | None = None,
+            locals_: dict[str, object] | None = None,
+            fromlist: tuple[str, ...] = (),
+            level: int = 0,
+        ) -> object:
             if name == "psutil":
                 raise ImportError("No psutil")
-            return original_import(name, *args, **kwargs)
+            return original_import(name, globals_, locals_, fromlist, level)
 
         monkeypatch.setattr(builtins, "__import__", mock_import)
         from preonic.services.process_service import ProcessService

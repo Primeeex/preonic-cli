@@ -7,8 +7,6 @@ from typing import TYPE_CHECKING
 import pytest
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from pytest import MonkeyPatch
 
 
@@ -27,6 +25,7 @@ class TestNetworkService:
                 returncode = 0
                 stdout = "PING google.com (142.250.80.46) 56(84) bytes of data.\n64 bytes from 142.250.80.46: icmp_seq=1 ttl=118 time=12.3 ms\n\n--- google.com ping statistics ---\n4 packets transmitted, 4 received, 0% packet loss, time 3004ms\nrtt min/avg/max/mdev = 12.3/14.5/16.7/1.8 ms"
                 stderr = ""
+
             return Result()
 
         monkeypatch.setattr(subprocess, "run", mock_run)
@@ -48,6 +47,7 @@ class TestNetworkService:
                 returncode = 1
                 stdout = "PING example.com (93.184.216.34) 56(84) bytes of data.\n\n--- example.com ping statistics ---\n4 packets transmitted, 0 received, 100% packet loss, time 3004ms"
                 stderr = ""
+
             return Result()
 
         monkeypatch.setattr(subprocess, "run", mock_run)
@@ -77,13 +77,13 @@ class TestNetworkService:
                     self.lines = ["nameserver 8.8.8.8\n", "nameserver 8.8.4.4\n"]
                     self.idx = 0
 
-                def __enter__(self) -> "FakeFile":
+                def __enter__(self) -> FakeFile:
                     return self
 
                 def __exit__(self, *args) -> None:
                     pass
 
-                def __iter__(self) -> "FakeFile":
+                def __iter__(self) -> FakeFile:
                     return self
 
                 def __next__(self) -> str:
@@ -110,6 +110,7 @@ class TestNetworkService:
                 returncode = 0
                 stdout = "default via 192.168.1.1 dev eth0\n"
                 stderr = ""
+
             return Result()
 
         monkeypatch.setattr(subprocess, "run", mock_run)
@@ -144,18 +145,27 @@ class TestNetworkService:
             @staticmethod
             def net_if_addrs():
                 return {"eth0": [FakeAddr(), FakeAddr6(), FakeAddrLink()]}
+
             @staticmethod
             def net_if_stats():
                 return {"eth0": FakeStats()}
+
             AF_LINK = 18
 
         import builtins
+
         original_import = builtins.__import__
 
-        def mock_import(name, *args, **kwargs):
+        def mock_import(
+            name: str,
+            globals_: dict[str, object] | None = None,
+            locals_: dict[str, object] | None = None,
+            fromlist: tuple[str, ...] = (),
+            level: int = 0,
+        ) -> object:
             if name == "psutil":
                 return FakePsutil()
-            return original_import(name, *args, **kwargs)
+            return original_import(name, globals_, locals_, fromlist, level)
 
         monkeypatch.setattr(builtins, "__import__", mock_import)
         from preonic.services.network_service import NetworkService
@@ -168,12 +178,19 @@ class TestNetworkService:
 
     def test_interfaces_no_psutil(self, monkeypatch: MonkeyPatch) -> None:
         import builtins
+
         original_import = builtins.__import__
 
-        def mock_import(name, *args, **kwargs):
+        def mock_import(
+            name: str,
+            globals_: dict[str, object] | None = None,
+            locals_: dict[str, object] | None = None,
+            fromlist: tuple[str, ...] = (),
+            level: int = 0,
+        ) -> object:
             if name == "psutil":
                 raise ImportError("No psutil")
-            return original_import(name, *args, **kwargs)
+            return original_import(name, globals_, locals_, fromlist, level)
 
         monkeypatch.setattr(builtins, "__import__", mock_import)
         from preonic.exceptions import CommandError
