@@ -49,6 +49,19 @@ if TYPE_CHECKING:
 
     import typer
 
+_registry: CommandRegistry | None = None
+
+
+def get_registry() -> CommandRegistry:
+    """Return the active command registry.
+
+    Populated after :func:`register_all_commands` has been called.
+    """
+    if _registry is None:
+        raise RuntimeError("register_all_commands must be called first.")
+    return _registry
+
+
 __all__ = [
     "CommandRegistry",
     "about_app",
@@ -186,3 +199,6 @@ def register_all_commands(app: typer.Typer) -> None:
     registry.register("update", update_app, help_text="Check for updates")
     registry.register("uuid", uuid_app, help_text="Generate UUIDs (v1, v4, v5)")
     registry.register("version", version_app, help_text="Show version information")
+
+    global _registry
+    _registry = registry

@@ -9,6 +9,9 @@ from preonic.exceptions import CommandError
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from PIL import Image as PILImage
+
+
 __all__ = [
     "ImageService",
 ]
@@ -20,7 +23,7 @@ class ImageService:
     """Compress, convert, and inspect images."""
 
     @staticmethod
-    def _get_image(img: Any, path: Path) -> Any:
+    def _get_image(img: PILImage.Image | None, path: Path) -> PILImage.Image:
         if img is None:
             from PIL import Image
 
@@ -41,7 +44,7 @@ class ImageService:
         except ImportError:
             raise CommandError("Pillow is required. Install with: pip install Pillow") from None
 
-        img = Image.open(path)
+        img: PILImage.Image = Image.open(path)
         info: dict[str, Any] = {
             "path": str(path),
             "format": img.format or "",
@@ -83,7 +86,7 @@ class ImageService:
         if out.exists() and not overwrite and out != path:
             raise CommandError(f"Output exists: {out}. Use --overwrite to replace.")
 
-        img = Image.open(path)
+        img: PILImage.Image = Image.open(path)
         original_size = path.stat().st_size
 
         if max_width or max_height:
@@ -148,7 +151,7 @@ class ImageService:
         if output.exists() and not overwrite:
             raise CommandError(f"Output exists: {output}. Use --overwrite to replace.")
 
-        img = Image.open(path)
+        img: PILImage.Image = Image.open(path)
         save_kwargs: dict[str, Any] = {"quality": quality, "optimize": True}
         if ext in ("jpg", "jpeg"):
             save_kwargs["progressive"] = True
@@ -263,7 +266,7 @@ class ImageService:
         if output.exists() and not overwrite:
             raise CommandError(f"Output exists: {output}. Use --overwrite to replace.")
 
-        img = Image.open(path)
+        img: PILImage.Image = Image.open(path)
         original_width = img.width
         original_height = img.height
 

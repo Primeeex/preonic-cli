@@ -1,49 +1,24 @@
-"""Advanced help command — searchable, detailed command information."""
+"""Dynamic help command — inspects the Typer app for registered commands."""
 
 from __future__ import annotations
 
 import json
-from typing import Annotated
 
 import typer
 
-from preonic.core.context import get_context
-from preonic.formatters.output import console
+from preonic.core.context import AppContext, get_context
+from preonic.formatters.output import console, print_error
 
 app = typer.Typer(
     invoke_without_command=True,
     help="Show detailed help for any command.",
 )
 
-_COMMANDS: dict[str, str] = {
-    "about": "Show project information and credits",
-    "banner": "Display the application banner",
-    "cache": "Manage the preonic cache directory",
-    "completion": "Generate shell completion scripts",
-    "config": "Manage preonic configuration",
-    "dev": "Developer utilities: UUID, hash, base64, timestamp, regex, gitignore",
-    "diagnostics": "Run the diagnostic framework",
-    "doctor": "Check system health and diagnose configuration issues",
-    "help": "Show detailed help for any command",
-    "image": "Compress, convert, and inspect images",
-    "info": "Display system and application information",
-    "json": "Manipulate JSON data",
-    "system": "System information, monitoring, and hardware detection",
-    "markdown": "Convert, preview, and analyze Markdown",
-    "network": "Network diagnostics: ping, DNS, IP, ports, interfaces",
-    "password": "Generate and analyze passwords",
-    "plugins": "Manage preonic plugins",
-    "security": "Security tools: entropy, hash, tokens, encryption, audit",
-    "text": "Manipulate and transform text",
-    "update": "Check for available updates",
-    "version": "Show version and environment information",
-}
-
 
 @app.callback(invoke_without_command=True)
 def _main(
     ctx: typer.Context,
-    command: Annotated[str | None, typer.Argument(help="Command to get help for.")] = None,
+    command: str | None = typer.Argument(None, help="Command to get help for."),
 ) -> None:
     """Show detailed help for a specific command or list all commands."""
     if ctx.invoked_subcommand is not None:
@@ -52,53 +27,67 @@ def _main(
     obj = get_context(ctx)
 
     if command is None:
-        _show_command_index(obj.json_mode)
+        _show_command_index(obj)
         return
 
-    _show_command_help(command, obj.json_mode)
+    _show_command_help(command, obj)
 
 
-def _show_command_index(json_mode: bool) -> None:
-    if json_mode:
-        console.print(json.dumps(_COMMANDS, indent=2))
-    else:
-        from rich.panel import Panel
-        from rich.table import Table
+def _get_commands() -> dict[str, str]:
+    from preonic.commands import get_registry
 
-        table = Table(show_header=True, header_style="bold cyan", box=None)
-        table.add_column("Command")
-        table.add_column("Description")
-
-        for name in sorted(_COMMANDS):
-            table.add_row(f"[bold]{name}[/]", _COMMANDS[name])
-
-        console.print()
-        console.print(Panel(table, title="[bold]Available Commands[/]", border_style="cyan"))
-        console.print("\n  Run [cyan]'preonic help <command>'[/] for detailed help on a command.")
-        console.print()
+    registry = get_registry()
+    return dict(sorted(registry.registered_groups.items()))
 
 
-def _show_command_help(name: str, json_mode: bool) -> None:
-    if json_mode:
-        console.print(
-            json.dumps(
-                {"command": name, "description": _COMMANDS.get(name, "Unknown command")}, indent=2
-            )
+def _show_command_index(obj: AppContext) -> None:
+    """Display all available commands with descriptions."""
+    from rich.panel import Panel
+    from rich.table import Table
+
+    commands = _get_commands()
+
+    if obj.json_mode:
+        console.print(json.dumps(commands, indent=2))
+        return
+
+    table = Table(show_header=True, header_style="bold cyan", box=None)
+    table.add_column("Command")
+    table.add_column("Description")
+
+    for name, desc in commands.items():
+        table.add_row(f"[bold]{name}[/]", desc)
+
+    console.print()
+    console.print(Panel(table, title="[bold]Available Commands[/]", border_style="cyan"))
+    console.print("\n  Run [cyan]'preonic help <command>'[/] for detailed help on a command.")
+    console.print()
+
+
+def _show_command_help(name: str, obj: AppContext) -> None:
+    """Show detailed help for a specific command."""
+    commands = _get_commands()
+
+    if obj.json_mode:
+        desc: str | None = commands.get(name, "Unknown command")
+        console.print(json.dumps({"command": name, "description": desc}, indent=2))
+        return
+
+    desc = commands.get(name)
+    if desc is None:
+        print_error(f"Unknown command: {name}")
+        console.print("Run [cyan]'preonic help'[/] to see available commands.")
+        raise typer.Exit(code=1)
+
+    from rich.panel import Panel
+
+    console.print()
+    console.print(
+        Panel(
+            f"[bold]{desc}[/]\n\n"
+            f"Run [bold cyan]preonic {name} --help[/] for detailed options and subcommands.",
+            title=f"[bold]Help: {name}[/]",
+            border_style="cyan",
         )
-    else:
-        from rich.panel import Panel
-
-        desc = _COMMANDS.get(name)
-        if desc is None:
-            console.print(f"[red]Unknown command: {name}[/]")
-            return
-        console.print()
-        console.print(
-            Panel(
-                f"[bold]{desc}[/]\n\n"
-                f"Run [bold cyan]preonic {name} --help[/] for detailed options and subcommands.",
-                title=f"[bold]Help: {name}[/]",
-                border_style="cyan",
-            )
-        )
-        console.print()
+    )
+    console.print()
