@@ -30,7 +30,9 @@ def compress(
     ctx: typer.Context,
     file: Annotated[str, typer.Argument(help="Image file path.")],
     output: Annotated[str | None, typer.Option("--output", "-o", help="Output file path.")] = None,
-    quality: Annotated[int, typer.Option("--quality", "-q", help="JPEG/WebP quality (1-100).")] = 85,
+    quality: Annotated[
+        int, typer.Option("--quality", "-q", help="JPEG/WebP quality (1-100).")
+    ] = 85,
     max_width: Annotated[
         int | None, typer.Option("--max-width", "-w", help="Maximum width in pixels.")
     ] = None,
@@ -65,9 +67,7 @@ def compress(
     else:
         savings = result["savings_percent"]
         if savings >= 0:
-            print_success(
-                f"Compressed: {result['savings_bytes'] / 1024:.1f} KB saved ({savings}%)"
-            )
+            print_success(f"Compressed: {result['savings_bytes'] / 1024:.1f} KB saved ({savings}%)")
         else:
             print_info(f"Output ({result['compressed_size'] / 1024:.1f} KB)")
         console.print(f"  Original: {result['original_size'] / 1024:.1f} KB")
@@ -100,7 +100,9 @@ def convert(
     if obj.json_mode:
         console.print(json.dumps(result, indent=2))
     else:
-        print_success(f"Converted to {result['format']}: {result['path']} ({result['size_bytes'] / 1024:.1f} KB)")
+        print_success(
+            f"Converted to {result['format']}: {result['path']} ({result['size_bytes'] / 1024:.1f} KB)"
+        )
 
 
 @app.command()

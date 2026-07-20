@@ -26,23 +26,25 @@ class MarkdownService:
 
     @staticmethod
     def convert_to_html(text: str | None = None, *, file: str | Path | None = None) -> str:
-        content = MarkdownService._get_markdown_content(
-            Path(file) if file else None, text
-        )
+        content = MarkdownService._get_markdown_content(Path(file) if file else None, text)
         try:
             import markdown as md_lib
         except ImportError:
-            raise CommandError("markdown library required. Install with: pip install markdown") from None
+            raise CommandError(
+                "markdown library required. Install with: pip install markdown"
+            ) from None
 
-        return md_lib.markdown(
+        result: str = md_lib.markdown(
             content,
             extensions=["extra", "codehilite", "tables", "fenced_code", "toc"],
         )
+        return result
 
     @staticmethod
     def convert_to_text(text: str | None = None, *, file: str | Path | None = None) -> str:
         html = MarkdownService.convert_to_html(text, file=file)
         import html as html_mod
+
         text_only = re.sub(r"<[^>]+>", " ", html)
         text_only = html_mod.unescape(text_only)
         text_only = re.sub(r"\s+", " ", text_only).strip()
@@ -58,7 +60,9 @@ class MarkdownService:
         try:
             from docx import Document
         except ImportError:
-            raise CommandError("python-docx required. Install with: pip install python-docx") from None
+            raise CommandError(
+                "python-docx required. Install with: pip install python-docx"
+            ) from None
 
         html = MarkdownService.convert_to_html(text, file=file)
         doc = Document()
@@ -70,9 +74,7 @@ class MarkdownService:
 
     @staticmethod
     def get_metadata(text: str | None = None, *, file: str | Path | None = None) -> dict[str, Any]:
-        content = MarkdownService._get_markdown_content(
-            Path(file) if file else None, text
-        )
+        content = MarkdownService._get_markdown_content(Path(file) if file else None, text)
         lines = content.split("\n")
         front_matter: dict[str, Any] = {}
         body_lines: list[str] = []
@@ -120,9 +122,7 @@ class MarkdownService:
         file: str | Path | None = None,
         lines: int = 10,
     ) -> str:
-        content = MarkdownService._get_markdown_content(
-            Path(file) if file else None, text
-        )
+        content = MarkdownService._get_markdown_content(Path(file) if file else None, text)
         preview_lines = content.split("\n")[:lines]
         result = "\n".join(preview_lines)
         if len(content.split("\n")) > lines:

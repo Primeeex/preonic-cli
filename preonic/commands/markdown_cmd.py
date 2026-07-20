@@ -10,7 +10,7 @@ import typer
 
 from preonic.core.context import get_context
 from preonic.exceptions import CommandError
-from preonic.formatters.output import console, print_error, print_info, print_success
+from preonic.formatters.output import console, print_error, print_success
 
 app = typer.Typer(
     invoke_without_command=True,
@@ -37,11 +37,12 @@ def convert(
     """Convert Markdown to another format."""
     from preonic.services.markdown_service import MarkdownService
 
-    obj = get_context(ctx)
+    get_context(ctx)
     input_text: str | None = None
 
     if not file:
         import sys
+
         if not sys.stdin.isatty():
             input_text = sys.stdin.read()
         else:
@@ -80,9 +81,7 @@ def convert(
 def preview(
     ctx: typer.Context,
     file: Annotated[str | None, typer.Option("--file", "-f", help="Markdown file to read.")] = None,
-    lines: Annotated[
-        int, typer.Option("--lines", "-n", help="Number of lines to preview.")
-    ] = 10,
+    lines: Annotated[int, typer.Option("--lines", "-n", help="Number of lines to preview.")] = 10,
 ) -> None:
     """Preview the first N lines of Markdown content."""
     from preonic.services.markdown_service import MarkdownService
@@ -92,6 +91,7 @@ def preview(
 
     if not file:
         import sys
+
         if not sys.stdin.isatty():
             input_text = sys.stdin.read()
         else:

@@ -24,7 +24,7 @@ def _main(ctx: typer.Context) -> None:
     console.print("Use [cyan]'preonic plugins --help'[/] for available commands.")
 
 
-@app.command()
+@app.command("list")
 def list_(
     ctx: typer.Context,
 ) -> None:
@@ -93,6 +93,7 @@ def install(
     obj = get_context(ctx)
 
     from pathlib import Path
+
     src_path = Path(source)
     src: str | Path = src_path if src_path.exists() else source
 

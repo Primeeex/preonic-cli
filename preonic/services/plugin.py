@@ -8,8 +8,8 @@ from typing import Any
 from preonic.exceptions import CommandError
 
 __all__ = [
-    "PluginService",
     "PluginInfo",
+    "PluginService",
 ]
 
 _PLUGIN_DIR: Path | None = None
@@ -20,6 +20,7 @@ def _get_plugin_dir() -> Path:
     if _PLUGIN_DIR is not None:
         return _PLUGIN_DIR
     from preonic.utils.paths import get_data_dir
+
     _PLUGIN_DIR = get_data_dir() / "plugins"
     _PLUGIN_DIR.mkdir(parents=True, exist_ok=True)
     return _PLUGIN_DIR
@@ -94,6 +95,7 @@ class PluginService:
         if isinstance(source, Path):
             dest = plugin_dir / source.name
             import shutil
+
             shutil.copy2(source, dest)
             return dest
         dest = plugin_dir / f"{name}.py"
@@ -107,6 +109,7 @@ class PluginService:
         file_path = plugin_dir / f"{name}.py"
         if dir_path.exists():
             import shutil
+
             shutil.rmtree(dir_path)
         elif file_path.exists():
             file_path.unlink()

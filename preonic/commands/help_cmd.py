@@ -84,6 +84,7 @@ def _show_command_help(name: str, json_mode: bool) -> None:
         )
     else:
         from rich.panel import Panel
+
         desc = _COMMANDS.get(name)
         if desc is None:
             console.print(f"[red]Unknown command: {name}[/]")

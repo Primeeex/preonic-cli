@@ -1,3 +1,5 @@
+# still in development, any bugs or problems are upon yourself
+
 # PREONICCLI
 
 **A modern command-line toolkit for everyday tasks.**
@@ -24,6 +26,10 @@ under one coherent interface.
 - **JSON processing** — format, validate, minify, diff, sort keys, query by dot-notation
 - **Text manipulation** — count, sort, unique, case-convert, clean, trim, dedupe
 - **Developer utilities** — UUID generation, hashing, base64, timestamp conversion, regex testing
+- **Image processing** — compress, convert, inspect images (optional Pillow)
+- **Markdown tools** — convert, preview, analyze Markdown files (optional markdown, python-docx)
+- **Plugin system** — discover, install, and manage CLI plugins
+- **Advanced help** — searchable command index with detailed help
 
 ## Installation
 
@@ -42,6 +48,13 @@ pip install -e ".[dev]"
 ### Requirements
 
 - Python 3.12 or later
+
+### Optional Dependencies
+
+| Extra | Packages | Commands |
+|-------|----------|----------|
+| `[image]` | `Pillow>=10.0.0` | `image` (compress, convert, info, metadata, batch) |
+| `[markdown]` | `markdown>=3.5.0`, `python-docx>=1.0.0` | `markdown` (convert, preview, extract, info) |
 
 ## Quick Start
 
@@ -77,6 +90,22 @@ preonic dev hash "hello world"
 preonic --help
 preonic password --help
 preonic json --help
+
+# Advanced help system
+preonic help                     # List all commands
+preonic help json                # Detailed help for a command
+
+# Image commands (requires: pip install Pillow)
+preonic image info photo.png
+preonic image compress photo.png --quality 80
+
+# Markdown commands (requires: pip install markdown python-docx)
+preonic markdown info doc.md
+echo '# Hello' | preonic markdown convert --format html
+
+# Plugin management
+preonic plugins list
+preonic plugins install hello --source "print('hello')"
 ```
 
 ## Commands
@@ -99,6 +128,10 @@ Run `preonic --help` for the full list.  New groups are added in each stage.
 | **JSON** | `json` | `format`, `validate`, `minify`, `sort`, `diff`, `query` |
 | **Text** | `text` | `count`, `sort`, `unique`, `clean`, `lower`, `upper`, `title`, `camel`, `snake`, `kebab`, `reverse`, `trim`, `dedupe` |
 | **Developer** | `dev` | `uuid`, `hash`, `base64`, `timestamp`, `regex`, `gitignore`, `env` |
+| **Image** | `image` | `compress`, `convert`, `info`, `metadata`, `batch` |
+| **Markdown** | `markdown` | `convert`, `preview`, `extract`, `info` |
+| **Plugins** | `plugins` | `list`, `info`, `install`, `remove` |
+| **Help** | `help` | command index + detailed help for any command |
 
 ## Global Options
 
@@ -189,6 +222,92 @@ preonic text dedupe [--file <path>]
 | `reverse` | Reverse the text |
 | `trim` | Strip leading and trailing whitespace |
 | `dedupe` | Remove consecutive duplicate lines |
+
+## Help Command
+
+Searchable, detailed command information.
+
+```
+preonic help                      # List all available commands
+preonic help json                 # Detailed help for a specific command
+preonic --json help               # Machine-readable command index
+```
+
+| Command | Description |
+|---------|-------------|
+| `help` (no arg) | List all commands with descriptions |
+| `help <command>` | Show detailed help panel for a command |
+
+## Image Commands
+
+Compress, convert, and inspect images. Requires the optional `image` extra:
+
+```bash
+pip install "preonic[image]"
+```
+
+```
+preonic image info <file>
+preonic image compress <file> [--output <path>] [--quality 85]
+                           [--max-width <px>] [--max-height <px>]
+                           [--overwrite]
+preonic image convert <file> <output> [--quality 90] [--overwrite]
+preonic image metadata <file>
+preonic image batch <files>... [--output-dir <dir>] [--quality 85]
+                               [--max-width <px>] [--max-height <px>]
+                               [--convert jpg|png|webp] [--overwrite]
+```
+
+| Command | Description |
+|---------|-------------|
+| `info` | Show file format, dimensions, mode, size, and EXIF data |
+| `compress` | Reduce file size using quality and optional max dimensions |
+| `convert` | Convert between JPG, PNG, and WebP formats |
+| `metadata` | Extract all metadata including EXIF tags |
+| `batch` | Process multiple images with shared options |
+
+## Markdown Commands
+
+Convert, preview, and analyze Markdown files. Requires the optional `markdown` extra:
+
+```bash
+pip install "preonic[markdown]"
+```
+
+```
+preonic markdown convert [--file <path>] [--output <path>] [--format html|text|docx]
+preonic markdown preview [--file <path>] [--lines 10]
+preonic markdown extract <file>
+preonic markdown info <file>
+```
+
+| Command | Description |
+|---------|-------------|
+| `convert` | Convert Markdown to HTML, plain text, or DOCX |
+| `preview` | Show the first N lines of Markdown content |
+| `extract` | Extract front matter and metadata from a file |
+| `info` | Display word count, heading count, links, code blocks, and more |
+
+## Plugin Commands
+
+Discover, install, and manage lightweight plugins.
+
+Plugins are Python files or packages placed in the system plugin directory
+(`~/.local/share/preonic/plugins/` on Linux).
+
+```
+preonic plugins list
+preonic plugins info <name>
+preonic plugins install <name> --source <code_or_path>
+preonic plugins remove <name>
+```
+
+| Command | Description |
+|---------|-------------|
+| `list` | Show all installed plugins |
+| `info` | Show detailed information about a plugin |
+| `install` | Install a plugin from source code or file path |
+| `remove` | Remove an installed plugin |
 
 ## Developer Commands
 

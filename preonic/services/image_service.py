@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from preonic.exceptions import CommandError
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 __all__ = [
     "ImageService",
@@ -21,6 +23,7 @@ class ImageService:
     def _get_image(img: Any, path: Path) -> Any:
         if img is None:
             from PIL import Image
+
             return Image.open(path)
         return img
 
@@ -83,7 +86,8 @@ class ImageService:
         original_size = path.stat().st_size
 
         if max_width or max_height:
-            img.thumbnail((max_width or img.width, max_height or img.height), Image.LANCZOS)
+            resample = getattr(Image, "LANCZOS", getattr(Image, "Resampling", None)) or 3
+            img.thumbnail((max_width or img.width, max_height or img.height), resample)  # type: ignore[arg-type]
 
         save_kwargs: dict[str, Any] = {"quality": quality, "optimize": True}
         ext = out.suffix.lower()
@@ -92,10 +96,12 @@ class ImageService:
         elif ext == ".webp":
             pass
         if img.mode in ("RGBA", "P") and ext in (".jpg", ".jpeg"):
-            img = img.convert("RGB")
+            img = img.convert("RGB")  # type: ignore[assignment]
 
         img.save(out, **save_kwargs)
         new_size = out.stat().st_size
+        saved_width = img.width
+        saved_height = img.height
         img.close()
 
         return {
@@ -103,9 +109,11 @@ class ImageService:
             "original_size": original_size,
             "compressed_size": new_size,
             "savings_bytes": original_size - new_size,
-            "savings_percent": round((1 - new_size / original_size) * 100, 1) if original_size else 0,
-            "width": img.width if hasattr(img, "width") else 0,
-            "height": img.height if hasattr(img, "height") else 0,
+            "savings_percent": round((1 - new_size / original_size) * 100, 1)
+            if original_size
+            else 0,
+            "width": saved_width,
+            "height": saved_height,
         }
 
     @staticmethod
@@ -125,7 +133,9 @@ class ImageService:
 
         ext = output.suffix.lower().lstrip(".")
         if ext not in _SUPPORTED_FORMATS:
-            raise CommandError(f"Unsupported format: {ext}. Supported: {', '.join(sorted(_SUPPORTED_FORMATS))}")
+            raise CommandError(
+                f"Unsupported format: {ext}. Supported: {', '.join(sorted(_SUPPORTED_FORMATS))}"
+            )
 
         if output.exists() and not overwrite:
             raise CommandError(f"Output exists: {output}. Use --overwrite to replace.")
@@ -135,7 +145,7 @@ class ImageService:
         if ext in ("jpg", "jpeg"):
             save_kwargs["progressive"] = True
         if img.mode in ("RGBA", "P") and ext in ("jpg", "jpeg"):
-            img = img.convert("RGB")
+            img = img.convert("RGB")  # type: ignore[assignment]
 
         img.save(output, **save_kwargs)
         new_size = output.stat().st_size
@@ -167,6 +177,7 @@ class ImageService:
             if not p.exists():
                 results.append({"path": str(p), "error": "File not found"})
                 continue
+            out: Path | None
             if convert_to:
                 out = (output_dir or p.parent) / f"{p.stem}.{convert_to}"
                 try:
@@ -178,7 +189,14 @@ class ImageService:
             else:
                 out = (output_dir or p.parent) / p.name if output_dir else None
                 try:
-                    r = ImageService.compress(p, out, quality=quality, max_width=max_width, max_height=max_height, overwrite=overwrite)
+                    r = ImageService.compress(
+                        p,
+                        out,
+                        quality=quality,
+                        max_width=max_width,
+                        max_height=max_height,
+                        overwrite=overwrite,
+                    )
                     r["status"] = "compressed"
                     results.append(r)
                 except Exception as e:
