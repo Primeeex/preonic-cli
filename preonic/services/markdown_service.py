@@ -12,6 +12,8 @@ __all__ = [
     "MarkdownService",
 ]
 
+_WORDS_PER_MINUTE = 200
+
 
 class MarkdownService:
     """Convert, extract, preview, and analyze Markdown content."""
@@ -73,6 +75,55 @@ class MarkdownService:
         return out
 
     @staticmethod
+    def convert_to_pdf(
+        output: str | Path,
+        text: str | None = None,
+        *,
+        file: str | Path | None = None,
+    ) -> Path:
+        try:
+            from fpdf import FPDF
+        except ImportError:
+            raise CommandError(
+                "fpdf2 is required for PDF conversion. Install with: pip install fpdf2"
+            ) from None
+
+        html = MarkdownService.convert_to_html(text, file=file)
+        pdf = FPDF()
+        pdf.add_page()
+        pdf.set_auto_page_break(auto=True, margin=15)
+        pdf.add_font("DejaVu", "", "", unicode=True)
+        pdf.set_font("Helvetica", size=11)
+
+        from html.parser import HTMLParser
+
+        class HTMLStripper(HTMLParser):
+            def __init__(self) -> None:
+                super().__init__()
+                self.text_parts: list[str] = []
+
+            def handle_data(self, data: str) -> None:
+                self.text_parts.append(data)
+
+            def get_text(self) -> str:
+                return "".join(self.text_parts)
+
+        stripper = HTMLStripper()
+        stripper.feed(html)
+        clean_text = stripper.get_text()
+
+        for line in clean_text.split("\n"):
+            line = line.strip()
+            if line:
+                pdf.multi_cell(0, 6, line)
+            else:
+                pdf.ln(2)
+
+        out = Path(output)
+        pdf.output(str(out))
+        return out
+
+    @staticmethod
     def get_metadata(text: str | None = None, *, file: str | Path | None = None) -> dict[str, Any]:
         content = MarkdownService._get_markdown_content(Path(file) if file else None, text)
         lines = content.split("\n")
@@ -104,6 +155,8 @@ class MarkdownService:
         code_block_count = len(re.findall(r"```", content)) // 2
         word_count = len(body.split()) if body else 0
 
+        reading_time_min = max(1, round(word_count / _WORDS_PER_MINUTE, 1)) if word_count else 0
+
         return {
             "has_front_matter": bool(front_matter),
             "front_matter": front_matter,
@@ -113,6 +166,7 @@ class MarkdownService:
             "word_count": word_count,
             "character_count": len(content),
             "line_count": len(lines),
+            "reading_time_minutes": reading_time_min,
         }
 
     @staticmethod
@@ -128,3 +182,61 @@ class MarkdownService:
         if len(content.split("\n")) > lines:
             result += "\n..."
         return result
+
+    @staticmethod
+    def render_preview(
+        text: str | None = None,
+        *,
+        file: str | Path | None = None,
+        max_lines: int = 30,
+    ) -> str:
+        """Render a Rich-formatted preview of Markdown content."""
+        content = MarkdownService._get_markdown_content(Path(file) if file else None, text)
+        from rich.console import Console
+        from rich.markdown import Markdown as RichMarkdown
+        from rich.syntax import Syntax
+        from rich.table import Table
+        from rich.text import Text
+
+        from io import StringIO
+
+        buf = StringIO()
+        c = Console(file=buf, width=80)
+
+        lines = content.split("\n")
+        display_lines: list[str] = []
+        code_block = False
+        code_lang = ""
+        code_buffer: list[str] = []
+
+        for line in lines[:max_lines]:
+            stripped = line.rstrip()
+            if stripped.startswith("```"):
+                if code_block:
+                    code_block = False
+                    try:
+                        syntax = Syntax("\n".join(code_buffer), code_lang or "text", theme="monokai")
+                        c.print(syntax)
+                    except Exception:
+                        for cl in code_buffer:
+                            c.print(cl)
+                    code_buffer = []
+                    code_lang = ""
+                else:
+                    code_block = True
+                    code_lang = stripped[3:].strip()
+                continue
+            if code_block:
+                code_buffer.append(stripped)
+                continue
+
+            display_lines.append(stripped)
+
+        if display_lines:
+            rich_md = RichMarkdown("\n".join(display_lines))
+            c.print(rich_md)
+
+        if len(lines) > max_lines:
+            c.print(f"\n[dim]... ({len(lines) - max_lines} more lines)[/]")
+
+        return buf.getvalue()

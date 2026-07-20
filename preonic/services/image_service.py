@@ -8,6 +8,7 @@ from preonic.exceptions import CommandError
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from collections.abc import Iterator
 
 __all__ = [
     "ImageService",
@@ -70,6 +71,7 @@ class ImageService:
         max_width: int | None = None,
         max_height: int | None = None,
         overwrite: bool = False,
+        preserve_metadata: bool = False,
     ) -> dict[str, Any]:
         if not path.exists():
             raise CommandError(f"File not found: {path}")
@@ -98,6 +100,11 @@ class ImageService:
         if img.mode in ("RGBA", "P") and ext in (".jpg", ".jpeg"):
             img = img.convert("RGB")  # type: ignore[assignment]
 
+        if preserve_metadata and ext in (".jpg", ".jpeg"):
+            exif_data = ImageService._get_exif_bytes(img)
+            if exif_data:
+                save_kwargs["exif"] = exif_data
+
         img.save(out, **save_kwargs)
         new_size = out.stat().st_size
         saved_width = img.width
@@ -114,6 +121,7 @@ class ImageService:
             else 0,
             "width": saved_width,
             "height": saved_height,
+            "metadata_preserved": preserve_metadata,
         }
 
     @staticmethod
@@ -162,6 +170,19 @@ class ImageService:
         return ImageService.info(path)
 
     @staticmethod
+    def discover_images(directory: Path, recursive: bool = False) -> list[Path]:
+        paths: list[Path] = []
+        if recursive:
+            for entry in directory.rglob("*"):
+                if entry.is_file() and entry.suffix.lower().lstrip(".") in _SUPPORTED_FORMATS:
+                    paths.append(entry)
+        else:
+            for entry in directory.iterdir():
+                if entry.is_file() and entry.suffix.lower().lstrip(".") in _SUPPORTED_FORMATS:
+                    paths.append(entry)
+        return sorted(paths)
+
+    @staticmethod
     def batch(
         paths: list[Path],
         *,
@@ -171,9 +192,18 @@ class ImageService:
         max_height: int | None = None,
         convert_to: str | None = None,
         overwrite: bool = False,
+        preserve_metadata: bool = False,
+        recursive: bool = False,
     ) -> list[dict[str, Any]]:
-        results: list[dict[str, Any]] = []
+        expanded: list[Path] = []
         for p in paths:
+            if p.is_dir():
+                expanded.extend(ImageService.discover_images(p, recursive=recursive))
+            else:
+                expanded.append(p)
+
+        results: list[dict[str, Any]] = []
+        for p in expanded:
             if not p.exists():
                 results.append({"path": str(p), "error": "File not found"})
                 continue
@@ -196,9 +226,91 @@ class ImageService:
                         max_width=max_width,
                         max_height=max_height,
                         overwrite=overwrite,
+                        preserve_metadata=preserve_metadata,
                     )
                     r["status"] = "compressed"
                     results.append(r)
                 except Exception as e:
                     results.append({"path": str(p), "error": str(e)})
         return results
+
+    @staticmethod
+    def _get_exif_bytes(img: Any) -> bytes | None:
+        exif_data = img.info.get("exif")
+        if exif_data:
+            return exif_data if isinstance(exif_data, bytes) else None
+        return None
+
+    @staticmethod
+    def resize(
+        path: Path,
+        output: Path,
+        *,
+        width: int | None = None,
+        height: int | None = None,
+        percentage: float | None = None,
+        max_width: int | None = None,
+        max_height: int | None = None,
+        overwrite: bool = False,
+    ) -> dict[str, Any]:
+        if not path.exists():
+            raise CommandError(f"File not found: {path}")
+        try:
+            from PIL import Image
+        except ImportError:
+            raise CommandError("Pillow is required. Install with: pip install Pillow") from None
+
+        if output.exists() and not overwrite:
+            raise CommandError(f"Output exists: {output}. Use --overwrite to replace.")
+
+        img = Image.open(path)
+        original_width = img.width
+        original_height = img.height
+
+        if percentage is not None:
+            new_width = int(original_width * percentage / 100)
+            new_height = int(original_height * percentage / 100)
+        elif width is not None and height is not None:
+            new_width = width
+            new_height = height
+        elif width is not None:
+            ratio = width / original_width
+            new_width = width
+            new_height = int(original_height * ratio)
+        elif height is not None:
+            ratio = height / original_height
+            new_height = height
+            new_width = int(original_width * ratio)
+        elif max_width is not None or max_height is not None:
+            mw = max_width or original_width
+            mh = max_height or original_height
+            ratio = min(mw / original_width, mh / original_height)
+            new_width = int(original_width * ratio)
+            new_height = int(original_height * ratio)
+        else:
+            raise CommandError("Specify dimensions (--width/--height/--percentage/--max-width/--max-height).")
+
+        resample = getattr(Image, "LANCZOS", getattr(Image, "Resampling", None)) or 3
+        resized = img.resize((new_width, new_height), resample)  # type: ignore[arg-type]
+
+        save_kwargs: dict[str, Any] = {"optimize": True}
+        ext = output.suffix.lower()
+        if ext in (".jpg", ".jpeg"):
+            save_kwargs["quality"] = 90
+            if resized.mode in ("RGBA", "P"):
+                resized = resized.convert("RGB")  # type: ignore[assignment]
+
+        resized.save(output, **save_kwargs)
+        new_size = output.stat().st_size
+        resized.close()
+        img.close()
+
+        return {
+            "path": str(output),
+            "original_size": path.stat().st_size,
+            "new_size": new_size,
+            "original_width": original_width,
+            "original_height": original_height,
+            "new_width": new_width,
+            "new_height": new_height,
+        }
