@@ -8,7 +8,6 @@ from preonic.exceptions import CommandError
 
 if TYPE_CHECKING:
     from pathlib import Path
-    from collections.abc import Iterator
 
 __all__ = [
     "ImageService",
@@ -288,17 +287,19 @@ class ImageService:
             new_width = int(original_width * ratio)
             new_height = int(original_height * ratio)
         else:
-            raise CommandError("Specify dimensions (--width/--height/--percentage/--max-width/--max-height).")
+            raise CommandError(
+                "Specify dimensions (--width/--height/--percentage/--max-width/--max-height)."
+            )
 
         resample = getattr(Image, "LANCZOS", getattr(Image, "Resampling", None)) or 3
-        resized = img.resize((new_width, new_height), resample)  # type: ignore[arg-type]
+        resized = img.resize((new_width, new_height), resample)
 
         save_kwargs: dict[str, Any] = {"optimize": True}
         ext = output.suffix.lower()
         if ext in (".jpg", ".jpeg"):
             save_kwargs["quality"] = 90
             if resized.mode in ("RGBA", "P"):
-                resized = resized.convert("RGB")  # type: ignore[assignment]
+                resized = resized.convert("RGB")
 
         resized.save(output, **save_kwargs)
         new_size = output.stat().st_size

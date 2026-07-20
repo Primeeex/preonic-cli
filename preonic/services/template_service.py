@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
+from pathlib import Path  # noqa: TC003
 from typing import Any
 
 from preonic.exceptions import CommandError
@@ -33,7 +33,7 @@ pre {{ background: #f4f4f4; padding: 1em; border-radius: 5px; overflow-x: auto; 
 class TemplateService:
     """Render Markdown content through templates."""
 
-    _templates: dict[str, str] = {
+    _templates: dict[str, str] = {  # noqa: RUF012
         "default": _DEFAULT_HTML_TEMPLATE,
     }
 
@@ -49,13 +49,18 @@ class TemplateService:
                 f"Unknown template: {template_name}. Available: {', '.join(sorted(cls._templates))}"
             )
 
-        result = template_str
-        for key, value in context.items():
-            result = result.replace("{{ " + key + " }}", str(value))
-            result = result.replace("{{ " + key + " | default", "{{ " + key + " | default")
+        def repl_var(m: re.Match[str]) -> str:
+            expr = m.group(1).strip()
+            parts = expr.split("|")
+            var_name = parts[0].strip()
+            default_val = ""
+            if len(parts) > 1:
+                default_match = re.match(r'default\s*\(\s*"([^"]*)"\s*\)', parts[1].strip())
+                if default_match:
+                    default_val = default_match.group(1)
+            return str(context.get(var_name, default_val))
 
-        result = re.sub(r"\{\{\s*(\w+)\s*(?:\|\s*\w+(?:\s*\([^)]*\))?\s*)?\}\}", "", result)
-
+        result = re.sub(r"\{\{\s*(.*?)\s*\}\}", repl_var, template_str)
         return result
 
     @classmethod

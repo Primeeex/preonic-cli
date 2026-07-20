@@ -83,9 +83,19 @@ class TestMarkdownCommand:
         assert result.exit_code == 0
         assert out.exists()
 
+    def test_convert_pdf(self, runner: CliRunner, tmp_path: Path) -> None:
+        app = create_app()
+        result = runner.invoke(
+            app,
+            ["markdown", "convert", "-t", "pdf", "-o", str(tmp_path / "out.pdf")],
+            input=_SAMPLE_MD,
+        )
+        assert result.exit_code == 0
+        assert (tmp_path / "out.pdf").exists()
+
     def test_convert_unsupported_format(self, runner: CliRunner) -> None:
         app = create_app()
-        result = runner.invoke(app, ["markdown", "convert", "-t", "pdf"], input=_SAMPLE_MD)
+        result = runner.invoke(app, ["markdown", "convert", "-t", "doc"], input=_SAMPLE_MD)
         assert result.exit_code != 0
 
     def test_convert_no_input(self, runner: CliRunner) -> None:

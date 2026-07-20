@@ -27,9 +27,7 @@ class DocumentService:
         from preonic.services.markdown_service import MarkdownService
         from preonic.services.template_service import TemplateService
 
-        content = MarkdownService._get_markdown_content(
-            Path(file) if file else None, text
-        )
+        content = MarkdownService._get_markdown_content(Path(file) if file else None, text)
 
         if template:
             result = TemplateService.render(template, {"content": content})

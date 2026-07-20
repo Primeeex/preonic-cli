@@ -194,3 +194,99 @@ class TestImageServiceBatch:
         assert "jpg" in fmts
         assert "jpeg" in fmts
         assert "webp" in fmts
+
+
+class TestImageServiceResize:
+    def test_resize_width(self, tmp_path: Path) -> None:
+        p = tmp_path / "input.png"
+        out = tmp_path / "resized.png"
+        _create_test_image(p, (200, 100))
+        result = ImageService.resize(p, out, width=100)
+        assert result["new_width"] == 100
+        assert result["new_height"] == 50  # maintains aspect ratio
+
+    def test_resize_height(self, tmp_path: Path) -> None:
+        p = tmp_path / "input.png"
+        out = tmp_path / "resized.png"
+        _create_test_image(p, (100, 200))
+        result = ImageService.resize(p, out, height=100)
+        assert result["new_height"] == 100
+        assert result["new_width"] == 50
+
+    def test_resize_percentage(self, tmp_path: Path) -> None:
+        p = tmp_path / "input.png"
+        out = tmp_path / "resized.png"
+        _create_test_image(p, (200, 200))
+        result = ImageService.resize(p, out, percentage=50)
+        assert result["new_width"] == 100
+        assert result["new_height"] == 100
+
+    def test_resize_exact_dimensions(self, tmp_path: Path) -> None:
+        p = tmp_path / "input.png"
+        out = tmp_path / "resized.png"
+        _create_test_image(p, (200, 200))
+        result = ImageService.resize(p, out, width=150, height=100)
+        assert result["new_width"] == 150
+        assert result["new_height"] == 100
+
+    def test_resize_max_dimensions(self, tmp_path: Path) -> None:
+        p = tmp_path / "input.png"
+        out = tmp_path / "resized.png"
+        _create_test_image(p, (200, 100))
+        result = ImageService.resize(p, out, max_width=100, max_height=80)
+        assert result["new_width"] <= 100
+        assert result["new_height"] <= 80
+
+    def test_resize_file_not_found(self, tmp_path: Path) -> None:
+        out = tmp_path / "out.png"
+        with pytest.raises(CommandError, match="File not found"):
+            ImageService.resize(tmp_path / "nonexistent.png", out, width=100)
+
+    def test_resize_no_dimensions(self, tmp_path: Path) -> None:
+        p = tmp_path / "input.png"
+        out = tmp_path / "out.png"
+        _create_test_image(p)
+        with pytest.raises(CommandError, match="Specify dimensions"):
+            ImageService.resize(p, out)
+
+    def test_resize_overwrite_protection(self, tmp_path: Path) -> None:
+        p = tmp_path / "input.png"
+        out = tmp_path / "out.png"
+        out.write_text("dummy", encoding="utf-8")
+        _create_test_image(p)
+        with pytest.raises(CommandError, match="Output exists"):
+            ImageService.resize(p, out, width=50)
+
+
+class TestImageServicePreserveMetadata:
+    def test_preserve_metadata_default(self, tmp_path: Path) -> None:
+        p = tmp_path / "input.png"
+        _create_test_image(p)
+        result = ImageService.compress(p, quality=50, preserve_metadata=True)
+        assert result["metadata_preserved"] is True
+
+    def test_compress_preserve_metadata_flag(self, tmp_path: Path) -> None:
+        p = tmp_path / "input.png"
+        _create_test_image(p)
+        result = ImageService.compress(p, quality=50, preserve_metadata=False)
+        assert result["metadata_preserved"] is False
+
+
+class TestImageServiceDiscoverImages:
+    def test_discover_images_flat(self, tmp_path: Path) -> None:
+        (tmp_path / "a.png").write_text("dummy")
+        (tmp_path / "b.jpg").write_text("dummy")
+        (tmp_path / "c.txt").write_text("dummy")
+        results = ImageService.discover_images(tmp_path)
+        assert len(results) == 2
+        assert all(p.suffix in (".png", ".jpg") for p in results)
+
+    def test_discover_images_recursive(self, tmp_path: Path) -> None:
+        sub = tmp_path / "sub"
+        sub.mkdir()
+        (tmp_path / "a.png").write_text("dummy")
+        (sub / "b.png").write_text("dummy")
+        results = ImageService.discover_images(tmp_path, recursive=False)
+        assert len(results) == 1  # only top-level
+        results_rec = ImageService.discover_images(tmp_path, recursive=True)
+        assert len(results_rec) == 2  # including nested

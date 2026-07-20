@@ -161,3 +161,56 @@ class TestImageCommand:
         app = create_app()
         result = runner.invoke(app, ["image", "batch", str(p1), "--max-width", "100"])
         assert result.exit_code == 0
+
+    def test_batch_recursive(self, runner: CliRunner, tmp_path: Path) -> None:
+        sub = tmp_path / "sub"
+        sub.mkdir()
+        _create_test_image(tmp_path / "a.png", (50, 50))
+        _create_test_image(sub / "b.png", (60, 60))
+        app = create_app()
+        result = runner.invoke(app, ["image", "batch", str(tmp_path), "--recursive", "--overwrite"])
+        assert result.exit_code == 0
+
+    def test_resize(self, runner: CliRunner, tmp_path: Path) -> None:
+        p = tmp_path / "input.png"
+        out = tmp_path / "resized.png"
+        _create_test_image(p, (200, 100))
+        app = create_app()
+        result = runner.invoke(app, ["image", "resize", str(p), str(out), "--width", "100"])
+        assert result.exit_code == 0
+        assert "Resized" in result.output
+        assert out.exists()
+
+    def test_resize_json(self, runner: CliRunner, tmp_path: Path) -> None:
+        p = tmp_path / "input.png"
+        out = tmp_path / "resized.png"
+        _create_test_image(p, (200, 100))
+        app = create_app()
+        result = runner.invoke(
+            app, ["--json", "image", "resize", str(p), str(out), "--width", "100"]
+        )
+        assert result.exit_code == 0
+        assert '"new_width"' in result.output
+
+    def test_resize_by_percentage(self, runner: CliRunner, tmp_path: Path) -> None:
+        p = tmp_path / "input.png"
+        out = tmp_path / "resized.png"
+        _create_test_image(p, (200, 200))
+        app = create_app()
+        result = runner.invoke(app, ["image", "resize", str(p), str(out), "--percentage", "50"])
+        assert result.exit_code == 0
+
+    def test_resize_file_not_found(self, runner: CliRunner, tmp_path: Path) -> None:
+        app = create_app()
+        result = runner.invoke(
+            app,
+            [
+                "image",
+                "resize",
+                str(tmp_path / "nope.png"),
+                str(tmp_path / "out.png"),
+                "--width",
+                "100",
+            ],
+        )
+        assert result.exit_code != 0

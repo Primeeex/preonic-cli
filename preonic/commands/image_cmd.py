@@ -202,6 +202,12 @@ def batch(
     overwrite: Annotated[
         bool, typer.Option("--overwrite", help="Overwrite existing output.")
     ] = False,
+    preserve_metadata: Annotated[
+        bool, typer.Option("--preserve-metadata", help="Preserve EXIF metadata.")
+    ] = False,
+    recursive: Annotated[
+        bool, typer.Option("--recursive", "-r", help="Process directories recursively.")
+    ] = False,
 ) -> None:
     """Batch process multiple images."""
     from preonic.services.image_service import ImageService
@@ -217,6 +223,8 @@ def batch(
         max_height=max_height,
         convert_to=convert_to,
         overwrite=overwrite,
+        preserve_metadata=preserve_metadata,
+        recursive=recursive,
     )
 
     if obj.json_mode:
@@ -236,3 +244,58 @@ def batch(
                     console.print(f"  [green]{r['path']}: {savings}% saved[/]")
                 else:
                     console.print(f"  [green]{r['path']}: {label}[/]")
+
+
+@app.command()
+def resize(
+    ctx: typer.Context,
+    file: Annotated[str, typer.Argument(help="Image file path.")],
+    output: Annotated[str, typer.Argument(help="Output file path.")],
+    width: Annotated[
+        int | None, typer.Option("--width", "-w", help="Target width in pixels.")
+    ] = None,
+    height: Annotated[
+        int | None, typer.Option("--height", "-h", help="Target height in pixels.")
+    ] = None,
+    percentage: Annotated[
+        float | None,
+        typer.Option("--percentage", "-p", help="Resize by percentage (e.g. 50 for 50%)."),
+    ] = None,
+    max_width: Annotated[
+        int | None, typer.Option("--max-width", help="Maximum width (preserves aspect ratio).")
+    ] = None,
+    max_height: Annotated[
+        int | None, typer.Option("--max-height", help="Maximum height (preserves aspect ratio).")
+    ] = None,
+    overwrite: Annotated[
+        bool, typer.Option("--overwrite", help="Overwrite existing output.")
+    ] = False,
+) -> None:
+    """Resize an image to new dimensions."""
+    from preonic.services.image_service import ImageService
+
+    obj = get_context(ctx)
+
+    try:
+        result = ImageService.resize(
+            Path(file),
+            Path(output),
+            width=width,
+            height=height,
+            percentage=percentage,
+            max_width=max_width,
+            max_height=max_height,
+            overwrite=overwrite,
+        )
+    except (CommandError, FileNotFoundError) as exc:
+        print_error(str(exc))
+        raise typer.Exit(code=1) from exc
+
+    if obj.json_mode:
+        console.print(json.dumps(result, indent=2))
+    else:
+        print_success(
+            f"Resized: {result['original_width']}x{result['original_height']} "
+            f"→ {result['new_width']}x{result['new_height']} "
+            f"({result['new_size'] / 1024:.1f} KB)"
+        )

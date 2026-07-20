@@ -26,8 +26,8 @@ under one coherent interface.
 - **JSON processing** — format, validate, minify, diff, sort keys, query by dot-notation
 - **Text manipulation** — count, sort, unique, case-convert, clean, trim, dedupe
 - **Developer utilities** — UUID generation, hashing, base64, timestamp conversion, regex testing
-- **Image processing** — compress, convert, inspect images (optional Pillow)
-- **Markdown tools** — convert, preview, analyze Markdown files (optional markdown, python-docx)
+- **Image processing** — compress, convert, resize, inspect, batch process images (optional Pillow)
+- **Markdown tools** — convert (HTML, text, DOCX, PDF), preview (Rich-rendered), analyze Markdown files (optional markdown, python-docx, fpdf2)
 - **Plugin system** — discover, install, and manage CLI plugins
 - **Advanced help** — searchable command index with detailed help
 
@@ -53,8 +53,10 @@ pip install -e ".[dev]"
 
 | Extra | Packages | Commands |
 |-------|----------|----------|
-| `[image]` | `Pillow>=10.0.0` | `image` (compress, convert, info, metadata, batch) |
-| `[markdown]` | `markdown>=3.5.0`, `python-docx>=1.0.0` | `markdown` (convert, preview, extract, info) |
+| `[image]` | `Pillow>=10.0.0` | `image` (compress, convert, resize, info, metadata, batch) |
+| `[markdown]` | `markdown>=3.5.0`, `python-docx>=1.1.0` | `markdown` (convert, preview, extract, info) |
+| `[pdf]` | `fpdf2>=2.7.0` | `markdown convert --format pdf` |
+| `[all]` | all of the above | all commands |
 
 ## Quick Start
 
@@ -98,10 +100,14 @@ preonic help json                # Detailed help for a command
 # Image commands (requires: pip install Pillow)
 preonic image info photo.png
 preonic image compress photo.png --quality 80
+preonic image resize photo.png thumb.png --width 300
+preonic image batch *.png --convert webp --output-dir ./webp --recursive
 
-# Markdown commands (requires: pip install markdown python-docx)
+# Markdown commands (requires: pip install "preonic[markdown]")
 preonic markdown info doc.md
 echo '# Hello' | preonic markdown convert --format html
+preonic markdown convert --file doc.md --format pdf --output doc.pdf
+preonic markdown preview --file doc.md --lines 20
 
 # Plugin management
 preonic plugins list
@@ -128,8 +134,8 @@ Run `preonic --help` for the full list.  New groups are added in each stage.
 | **JSON** | `json` | `format`, `validate`, `minify`, `sort`, `diff`, `query` |
 | **Text** | `text` | `count`, `sort`, `unique`, `clean`, `lower`, `upper`, `title`, `camel`, `snake`, `kebab`, `reverse`, `trim`, `dedupe` |
 | **Developer** | `dev` | `uuid`, `hash`, `base64`, `timestamp`, `regex`, `gitignore`, `env` |
-| **Image** | `image` | `compress`, `convert`, `info`, `metadata`, `batch` |
-| **Markdown** | `markdown` | `convert`, `preview`, `extract`, `info` |
+| **Image** | `image` | `compress`, `convert`, `resize`, `info`, `metadata`, `batch` |
+| **Markdown** | `markdown` | `convert` (html, text, docx, pdf), `preview` (Rich-rendered), `extract`, `info` |
 | **Plugins** | `plugins` | `list`, `info`, `install`, `remove` |
 | **Help** | `help` | command index + detailed help for any command |
 
@@ -240,7 +246,7 @@ preonic --json help               # Machine-readable command index
 
 ## Image Commands
 
-Compress, convert, and inspect images. Requires the optional `image` extra:
+Compress, convert, resize, and inspect images. Requires the optional `image` extra:
 
 ```bash
 pip install "preonic[image]"
@@ -249,13 +255,17 @@ pip install "preonic[image]"
 ```
 preonic image info <file>
 preonic image compress <file> [--output <path>] [--quality 85]
-                           [--max-width <px>] [--max-height <px>]
-                           [--overwrite]
+                            [--max-width <px>] [--max-height <px>]
+                            [--overwrite] [--preserve-metadata]
 preonic image convert <file> <output> [--quality 90] [--overwrite]
+preonic image resize <file> <output> (--width <px> | --height <px> |
+                            --percentage <pct> | --max-width <px> |
+                            --max-height <px>) [--overwrite]
 preonic image metadata <file>
-preonic image batch <files>... [--output-dir <dir>] [--quality 85]
+preonic image batch <files|dirs>... [--output-dir <dir>] [--quality 85]
                                [--max-width <px>] [--max-height <px>]
                                [--convert jpg|png|webp] [--overwrite]
+                               [--preserve-metadata] [--recursive]
 ```
 
 | Command | Description |
@@ -263,30 +273,69 @@ preonic image batch <files>... [--output-dir <dir>] [--quality 85]
 | `info` | Show file format, dimensions, mode, size, and EXIF data |
 | `compress` | Reduce file size using quality and optional max dimensions |
 | `convert` | Convert between JPG, PNG, and WebP formats |
+| `resize` | Resize by width, height, percentage, or max dimensions (preserves aspect ratio) |
 | `metadata` | Extract all metadata including EXIF tags |
-| `batch` | Process multiple images with shared options |
+| `batch` | Process multiple images or directories with shared options |
+
+### Examples
+
+```bash
+# Resize to exact width (aspect ratio preserved)
+preonic image resize photo.jpg thumb.png --width 300
+
+# Resize by percentage
+preonic image resize photo.jpg half.png --percentage 50
+
+# Resize with max dimensions
+preonic image resize photo.jpg fitted.jpg --max-width 1920 --max-height 1080
+
+# Compress with metadata preservation
+preonic image compress photo.jpg compressed.jpg --quality 80 --preserve-metadata
+
+# Batch convert all PNGs in a directory
+preonic image batch ./images --convert webp --output-dir ./webp --recursive --overwrite
+```
 
 ## Markdown Commands
 
-Convert, preview, and analyze Markdown files. Requires the optional `markdown` extra:
+Convert (HTML, text, DOCX, PDF), preview with Rich terminal rendering, and analyze
+Markdown files. Requires the optional `markdown` extra:
 
 ```bash
 pip install "preonic[markdown]"
+# For PDF support:
+pip install "preonic[pdf]"
 ```
 
 ```
-preonic markdown convert [--file <path>] [--output <path>] [--format html|text|docx]
-preonic markdown preview [--file <path>] [--lines 10]
+preonic markdown convert [--file <path>] [--output <path>] [--format html|text|docx|pdf]
+preonic markdown preview [--file <path>] [--lines 10] [--raw]
 preonic markdown extract <file>
 preonic markdown info <file>
 ```
 
 | Command | Description |
 |---------|-------------|
-| `convert` | Convert Markdown to HTML, plain text, or DOCX |
-| `preview` | Show the first N lines of Markdown content |
+| `convert` | Convert Markdown to HTML, plain text, DOCX, or PDF |
+| `preview` | Show Rich-rendered preview (use `--raw` for plain text) |
 | `extract` | Extract front matter and metadata from a file |
-| `info` | Display word count, heading count, links, code blocks, and more |
+| `info` | Display word count, heading count, links, code blocks, reading time, and more |
+
+### Examples
+
+```bash
+# Convert to PDF
+preonic markdown convert --file doc.md --format pdf --output doc.pdf
+
+# Rich-rendered preview (with syntax highlighting)
+preonic markdown preview --file README.md --lines 30
+
+# Plain text preview
+preonic markdown preview --file README.md --lines 10 --raw
+
+# Show document statistics with reading time
+preonic markdown info doc.md
+```
 
 ## Plugin Commands
 

@@ -181,3 +181,58 @@ class TestMarkdownServicePreview:
         p.write_text("file content\nsecond line", encoding="utf-8")
         result = MarkdownService.preview(file=str(p))
         assert "file content" in result
+
+
+class TestMarkdownServiceConvertToPdf:
+    def test_basic(self, tmp_path: Path) -> None:
+        out = tmp_path / "output.pdf"
+        result = MarkdownService.convert_to_pdf(output=out, text="# Hello\n\nWorld")
+        assert result == out
+        assert out.exists()
+        assert out.stat().st_size > 0
+
+    def test_with_file(self, tmp_path: Path) -> None:
+        p = tmp_path / "test.md"
+        p.write_text("# File content", encoding="utf-8")
+        out = tmp_path / "test.pdf"
+        result = MarkdownService.convert_to_pdf(output=out, file=str(p))
+        assert result.exists()
+
+    def test_no_input(self, tmp_path: Path) -> None:
+        with pytest.raises(CommandError, match="No input provided"):
+            MarkdownService.convert_to_pdf(output=tmp_path / "out.pdf")
+
+
+class TestMarkdownServiceRenderPreview:
+    def test_render_basic(self) -> None:
+        result = MarkdownService.render_preview(text="# Hello\n\nWorld")
+        assert "Hello" in result
+
+    def test_render_code_block(self) -> None:
+        md = '```python\nprint("hello")\n```'
+        result = MarkdownService.render_preview(text=md)
+        # Should render syntax highlighted code
+        assert "hello" in result or "print" in result
+
+    def test_render_with_file(self, tmp_path: Path) -> None:
+        p = tmp_path / "test.md"
+        p.write_text("# File content", encoding="utf-8")
+        result = MarkdownService.render_preview(file=str(p))
+        assert "File" in result
+
+
+class TestMarkdownServiceReadingTime:
+    def test_reading_time_in_metadata(self) -> None:
+        md = "word " * 400  # 400 words
+        data = MarkdownService.get_metadata(text=md)
+        assert "reading_time_minutes" in data
+        assert data["reading_time_minutes"] >= 1  # 400 / 200 = 2 min
+
+    def test_reading_time_empty(self) -> None:
+        data = MarkdownService.get_metadata(text="")
+        assert data["reading_time_minutes"] == 0
+
+    def test_reading_time_short(self) -> None:
+        md = "Hello world"
+        data = MarkdownService.get_metadata(text=md)
+        assert data["reading_time_minutes"] >= 1  # minimum 1 minute

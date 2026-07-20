@@ -47,15 +47,37 @@ dev = [
     "ruff>=0.5.0",
     "mypy>=1.10.0",
 ]
+image = [
+    "pillow>=10.0.0",
+]
+markdown = [
+    "markdown>=3.5.0",
+    "python-docx>=1.1.0",
+    "fpdf2>=2.7.0",
+]
+pdf = [
+    "fpdf2>=2.7.0",
+]
+system = [
+    "psutil>=5.9.0",
+]
+network = [
+    "dnspython>=2.4.0",
+]
+security = [
+    "cryptography>=41.0.0",
+]
+all = [
+    "preonic[image,markdown,pdf,system,network,security]",
+]
 
 [project.scripts]
 preonic = "preonic.main:cli"
 
 [project.urls]
-Homepage = "https://github.com/Primeeex/preonic-cli"
+Homepage = "https://github. com/Primeeex/preonic-cli"
 Repository = "https://github.com/Primeeex/preonic-cli"
 Issues = "https://github.com/Primeeex/preonic-cli/issues"
-Changelog = "https://github.com/Primeeex/preonic-cli/blob/main/CHANGELOG.md"
 
 [tool.hatch.build.targets.wheel]
 packages = ["preonic"]
@@ -110,7 +132,11 @@ module = ["yaml.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["markdown.*", "PIL.*", "docx.*"]
+module = ["markdown.*", "PIL.*", "docx.*", "fpdf.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["psutil.*", "cryptography.*", "dns.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

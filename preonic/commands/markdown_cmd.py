@@ -31,7 +31,7 @@ def convert(
     file: Annotated[str | None, typer.Option("--file", "-f", help="Markdown file to read.")] = None,
     output: Annotated[str | None, typer.Option("--output", "-o", help="Output file path.")] = None,
     fmt: Annotated[
-        str, typer.Option("--format", "-t", help="Output format: html, text, docx.")
+        str, typer.Option("--format", "-t", help="Output format: html, text, docx, pdf.")
     ] = "html",
 ) -> None:
     """Convert Markdown to another format."""
@@ -69,6 +69,9 @@ def convert(
                 output or "output.docx", text=input_text, file=file
             )
             print_success(f"DOCX written to {out}")
+        elif fmt == "pdf":
+            out = MarkdownService.convert_to_pdf(output or "output.pdf", text=input_text, file=file)
+            print_success(f"PDF written to {out}")
         else:
             print_error(f"Unsupported format: {fmt}")
             raise typer.Exit(code=1)
@@ -82,8 +85,11 @@ def preview(
     ctx: typer.Context,
     file: Annotated[str | None, typer.Option("--file", "-f", help="Markdown file to read.")] = None,
     lines: Annotated[int, typer.Option("--lines", "-n", help="Number of lines to preview.")] = 10,
+    raw: Annotated[
+        bool, typer.Option("--raw", help="Show raw text instead of rendered preview.")
+    ] = False,
 ) -> None:
-    """Preview the first N lines of Markdown content."""
+    """Preview Markdown content (Rich-rendered by default)."""
     from preonic.services.markdown_service import MarkdownService
 
     obj = get_context(ctx)
@@ -98,7 +104,10 @@ def preview(
             print_error("Provide --file or pipe Markdown content.")
             raise typer.Exit(code=1)
 
-    result = MarkdownService.preview(text=input_text, file=file, lines=lines)
+    if raw or obj.json_mode:
+        result = MarkdownService.preview(text=input_text, file=file, lines=lines)
+    else:
+        result = MarkdownService.render_preview(text=input_text, file=file, max_lines=lines)
 
     if obj.json_mode:
         console.print(json.dumps({"preview": result, "lines": lines}, indent=2))
@@ -141,6 +150,7 @@ def extract(
         table.add_row("Word count", str(data["word_count"]))
         table.add_row("Characters", str(data["character_count"]))
         table.add_row("Lines", str(data["line_count"]))
+        table.add_row("Reading time", f"{data['reading_time_minutes']} min")
 
         console.print(table)
 
@@ -175,5 +185,6 @@ def info(
         table.add_row("Headings", str(data["headings"]))
         table.add_row("Links", str(data["links"]))
         table.add_row("Code blocks", str(data["code_blocks"]))
+        table.add_row("Reading time", f"{data['reading_time_minutes']} min")
 
         console.print(table)

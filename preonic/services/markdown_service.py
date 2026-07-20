@@ -92,8 +92,8 @@ class MarkdownService:
         pdf = FPDF()
         pdf.add_page()
         pdf.set_auto_page_break(auto=True, margin=15)
-        pdf.add_font("DejaVu", "", "", unicode=True)
         pdf.set_font("Helvetica", size=11)
+        effective_w = pdf.w - pdf.l_margin - pdf.r_margin
 
         from html.parser import HTMLParser
 
@@ -115,7 +115,8 @@ class MarkdownService:
         for line in clean_text.split("\n"):
             line = line.strip()
             if line:
-                pdf.multi_cell(0, 6, line)
+                pdf.set_x(pdf.l_margin)
+                pdf.multi_cell(effective_w, 6, line)
             else:
                 pdf.ln(2)
 
@@ -192,13 +193,11 @@ class MarkdownService:
     ) -> str:
         """Render a Rich-formatted preview of Markdown content."""
         content = MarkdownService._get_markdown_content(Path(file) if file else None, text)
+        from io import StringIO
+
         from rich.console import Console
         from rich.markdown import Markdown as RichMarkdown
         from rich.syntax import Syntax
-        from rich.table import Table
-        from rich.text import Text
-
-        from io import StringIO
 
         buf = StringIO()
         c = Console(file=buf, width=80)
@@ -215,7 +214,9 @@ class MarkdownService:
                 if code_block:
                     code_block = False
                     try:
-                        syntax = Syntax("\n".join(code_buffer), code_lang or "text", theme="monokai")
+                        syntax = Syntax(
+                            "\n".join(code_buffer), code_lang or "text", theme="monokai"
+                        )
                         c.print(syntax)
                     except Exception:
                         for cl in code_buffer:

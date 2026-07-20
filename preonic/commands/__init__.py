@@ -25,8 +25,11 @@ from preonic.commands.image_cmd import app as image_app
 from preonic.commands.info_cmd import app as info_app
 from preonic.commands.json_cmd import app as json_app
 from preonic.commands.markdown_cmd import app as markdown_app
+from preonic.commands.network_cmd import app as network_app
 from preonic.commands.password_cmd import app as password_app
 from preonic.commands.plugins_cmd import app as plugins_app
+from preonic.commands.security_cmd import app as security_app
+from preonic.commands.system_cmd import app as system_app
 from preonic.commands.text_cmd import app as text_app
 from preonic.commands.update_cmd import app as update_app
 from preonic.commands.version_cmd import app as version_app
@@ -51,9 +54,12 @@ __all__ = [
     "info_app",
     "json_app",
     "markdown_app",
+    "network_app",
     "password_app",
     "plugins_app",
     "register_all_commands",
+    "security_app",
+    "system_app",
     "text_app",
     "update_app",
     "version_app",
@@ -132,4 +138,15 @@ def register_all_commands(app: typer.Typer) -> None:
     registry.register("help", help_app, help_text="Show detailed help for any command")
     registry.register("image", image_app, help_text="Compress, convert, and inspect images")
     registry.register("markdown", markdown_app, help_text="Convert, preview, and analyze Markdown")
+    registry.register(
+        "network", network_app, help_text="Network diagnostics: ping, DNS, ports, interfaces"
+    )
     registry.register("plugins", plugins_app, help_text="Manage preonic plugins")
+    registry.register(
+        "security",
+        security_app,
+        help_text="Security tools: entropy, hash, tokens, encryption, audit",
+    )
+    registry.register(
+        "system", system_app, help_text="System information, monitoring, and hardware detection"
+    )
