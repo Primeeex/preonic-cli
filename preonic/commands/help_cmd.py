@@ -15,6 +15,27 @@ app = typer.Typer(
     help="Show detailed help for any command.",
 )
 
+_COMMANDS: dict[str, str] = {
+    "about": "Show project information and credits",
+    "banner": "Display the application banner",
+    "cache": "Manage the preonic cache directory",
+    "completion": "Generate shell completion scripts",
+    "config": "Manage preonic configuration",
+    "dev": "Developer utilities: UUID, hash, base64, timestamp, regex, gitignore",
+    "diagnostics": "Run the diagnostic framework",
+    "doctor": "Check system health and diagnose configuration issues",
+    "help": "Show detailed help for any command",
+    "image": "Compress, convert, and inspect images",
+    "info": "Display system and application information",
+    "json": "Manipulate JSON data",
+    "markdown": "Convert, preview, and analyze Markdown",
+    "password": "Generate and analyze passwords",
+    "plugins": "Manage preonic plugins",
+    "text": "Manipulate and transform text",
+    "update": "Check for available updates",
+    "version": "Show version and environment information",
+}
+
 
 @app.callback(invoke_without_command=True)
 def _main(
@@ -34,21 +55,9 @@ def _main(
     _show_command_help(command, obj.json_mode)
 
 
-def _get_all_commands() -> dict[str, dict[str, str]]:
-    from preonic.cli import create_app
-    app_instance = create_app()
-    commands: dict[str, dict[str, str]] = {}
-    for cmd_name, cmd_info in app_instance.registered_groups.items() if hasattr(app_instance, "registered_groups") else {}.items():
-        commands[cmd_name] = {"help": cmd_info, "group": "builtin"}
-    for cmd in getattr(app_instance, "_typer_instance", app_instance).registered_commands if hasattr(getattr(app_instance, "_typer_instance", app_instance), "registered_commands") else []:
-        commands[cmd.name] = {"help": cmd.help or "", "group": "builtin"}
-    return commands
-
-
 def _show_command_index(json_mode: bool) -> None:
-    commands = _get_all_commands()
     if json_mode:
-        console.print(json.dumps(commands, indent=2))
+        console.print(json.dumps(_COMMANDS, indent=2))
     else:
         from rich.panel import Panel
         from rich.table import Table
@@ -57,9 +66,8 @@ def _show_command_index(json_mode: bool) -> None:
         table.add_column("Command")
         table.add_column("Description")
 
-        for name in sorted(commands):
-            info = commands[name]
-            table.add_row(f"[bold]{name}[/]", info.get("help", ""))
+        for name in sorted(_COMMANDS):
+            table.add_row(f"[bold]{name}[/]", _COMMANDS[name])
 
         console.print()
         console.print(Panel(table, title="[bold]Available Commands[/]", border_style="cyan"))
@@ -68,18 +76,23 @@ def _show_command_index(json_mode: bool) -> None:
 
 
 def _show_command_help(name: str, json_mode: bool) -> None:
-    from preonic.cli import create_app
-    app_instance = create_app()
-
     if json_mode:
-        console.print(json.dumps({"command": name, "help": "See --help for details"}, indent=2))
+        console.print(
+            json.dumps(
+                {"command": name, "description": _COMMANDS.get(name, "Unknown command")}, indent=2
+            )
+        )
     else:
         from rich.panel import Panel
+        desc = _COMMANDS.get(name)
+        if desc is None:
+            console.print(f"[red]Unknown command: {name}[/]")
+            return
         console.print()
         console.print(
             Panel(
-                f"Run [bold cyan]preonic {name} --help[/] for detailed information about "
-                f"the [bold]{name}[/] command and its subcommands.",
+                f"[bold]{desc}[/]\n\n"
+                f"Run [bold cyan]preonic {name} --help[/] for detailed options and subcommands.",
                 title=f"[bold]Help: {name}[/]",
                 border_style="cyan",
             )
