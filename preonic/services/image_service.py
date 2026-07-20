@@ -152,7 +152,7 @@ class ImageService:
         if ext in ("jpg", "jpeg"):
             save_kwargs["progressive"] = True
         if img.mode in ("RGBA", "P") and ext in ("jpg", "jpeg"):
-            img = img.convert("RGB") 
+            img = img.convert("RGB")
 
         img.save(output, **save_kwargs)
         new_size = output.stat().st_size
