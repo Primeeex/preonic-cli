@@ -87,7 +87,9 @@ class ImageService:
         original_size = path.stat().st_size
 
         if max_width or max_height:
-            img.thumbnail((max_width or img.width, max_height or img.height), Image.Resampling.LANCZOS)
+            img.thumbnail(
+                (max_width or img.width, max_height or img.height), Image.Resampling.LANCZOS
+            )
 
         save_kwargs: dict[str, Any] = {"quality": quality, "optimize": True}
         ext = out.suffix.lower()
