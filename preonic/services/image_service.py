@@ -88,7 +88,7 @@ class ImageService:
 
         if max_width or max_height:
             resample = getattr(Image, "LANCZOS", getattr(Image, "Resampling", None)) or 3
-            img.thumbnail((max_width or img.width, max_height or img.height), resample)
+            img.thumbnail((max_width or img.width, max_height or img.height), Image.Resampling.LANCZOS)
 
         save_kwargs: dict[str, Any] = {"quality": quality, "optimize": True}
         ext = out.suffix.lower()
