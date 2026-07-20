@@ -88,7 +88,7 @@ class ImageService:
 
         if max_width or max_height:
             resample = getattr(Image, "LANCZOS", getattr(Image, "Resampling", None)) or 3
-            img.thumbnail((max_width or img.width, max_height or img.height), resample)  # type: ignore[arg-type]
+            img.thumbnail((max_width or img.width, max_height or img.height), resample)
 
         save_kwargs: dict[str, Any] = {"quality": quality, "optimize": True}
         ext = out.suffix.lower()
@@ -97,7 +97,7 @@ class ImageService:
         elif ext == ".webp":
             pass
         if img.mode in ("RGBA", "P") and ext in (".jpg", ".jpeg"):
-            img = img.convert("RGB")  # type: ignore[assignment]
+            img = img.convert("RGB")
 
         if preserve_metadata and ext in (".jpg", ".jpeg"):
             exif_data = ImageService._get_exif_bytes(img)
@@ -152,7 +152,7 @@ class ImageService:
         if ext in ("jpg", "jpeg"):
             save_kwargs["progressive"] = True
         if img.mode in ("RGBA", "P") and ext in ("jpg", "jpeg"):
-            img = img.convert("RGB")  # type: ignore[assignment]
+            img = img.convert("RGB") 
 
         img.save(output, **save_kwargs)
         new_size = output.stat().st_size
