@@ -21,7 +21,7 @@ app = typer.Typer(
 def _main(ctx: typer.Context) -> None:
     if ctx.invoked_subcommand is not None:
         return
-    console.print("Use [cyan]'preonic dev --help'[/] for available commands.")
+    console.print("[bold]preonic dev[/] — Use [cyan]preonic dev --help[/] for subcommands.")
 
 
 @app.command()

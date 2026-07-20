@@ -5,9 +5,6 @@ from preonic.services.configuration import ConfigurationService
 from preonic.services.developer import DeveloperService
 from preonic.services.diagnostics import DiagnosticService
 from preonic.services.environment import EnvironmentService
-from preonic.services.image_service import ImageService
-from preonic.services.markdown_service import MarkdownService
-from preonic.services.plugin import PluginService
 from preonic.services.filesystem import (
     atomic_write,
     copy_file,
@@ -33,12 +30,9 @@ __all__ = [
     "DeveloperService",
     "DiagnosticService",
     "EnvironmentService",
-    "ImageService",
     "JsonService",
-    "MarkdownService",
     "MetadataService",
     "PasswordService",
-    "PluginService",
     "TextService",
     "VersionService",
     "atomic_write",

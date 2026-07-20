@@ -20,7 +20,9 @@ app = typer.Typer(
 def _main(ctx: typer.Context) -> None:
     if ctx.invoked_subcommand is not None:
         return
-    console.print("Use [cyan]'preonic password --help'[/] for available commands.")
+    console.print(
+        "[bold]preonic password[/] — Use [cyan]preonic password --help[/] for subcommands."
+    )
 
 
 @app.command()

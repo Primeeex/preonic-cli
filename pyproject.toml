@@ -47,13 +47,6 @@ dev = [
     "ruff>=0.5.0",
     "mypy>=1.10.0",
 ]
-image = [
-    "Pillow>=10.0.0",
-]
-markdown = [
-    "markdown>=3.5.0",
-    "python-docx>=1.0.0",
-]
 
 [project.scripts]
 preonic = "preonic.main:cli"
