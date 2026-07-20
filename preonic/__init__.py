@@ -1,0 +1,7 @@
+"""preonic - A modern command-line toolkit for everyday tasks."""
+
+from __future__ import annotations
+
+__version__: str = "0.1.0"
+__app_name__: str = "preonic"
+__author__: str = "Preonic Contributors"
