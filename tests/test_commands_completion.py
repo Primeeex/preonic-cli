@@ -185,7 +185,7 @@ class TestCompletionCommand:
         assert "#compdef preonic" in zsh_script
 
         fish_script = _gen_completion("fish")
-        assert "complete --no-files --command preonic" in fish_script
+        assert "complete" in fish_script and "--command preonic" in fish_script
 
         ps_script = _gen_completion("powershell")
         # PowerShell completion may not be available in all Click versions

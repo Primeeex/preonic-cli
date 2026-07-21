@@ -18,24 +18,15 @@ app = typer.Typer(
 
 
 def _gen_completion(shell: str) -> str:
-    """Generate a shell completion script using Click's API."""
-    from typing import TYPE_CHECKING, cast
+    """Generate a shell completion script using Typer's API."""
+    from typer._completion_shared import get_completion_script
 
-    from click.shell_completion import get_completion_class
-    from typer.main import get_command
-
-    if TYPE_CHECKING:
-        import click.core
-
-    from preonic.cli import create_app
-
-    app = create_app()
-    cmd = get_command(app)
-    comp_cls = get_completion_class(shell)
-    if comp_cls is None:
+    try:
+        return get_completion_script(
+            prog_name="preonic", complete_var="_PREONIC_COMPLETE", shell=shell
+        )
+    except Exception:
         return ""
-    comp = comp_cls(cast("click.core.Command", cmd), {}, "preonic", "_PREONIC_COMPLETE")
-    return comp.source()
 
 
 def _install_instruction(shell: str, source_cmd: str, rc_file: str) -> None:
