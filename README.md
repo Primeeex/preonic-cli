@@ -8,9 +8,8 @@ A fast, extensible command-line toolkit that brings password tools, text
 processing, JSON manipulation, developer utilities, image processing, network
 diagnostics, security auditing, and more — all under one coherent interface.
 
-[![Build Status](https://img.shields.io/github/actions/workflow/status/Primeeex/preonic-cli/ci.yml?branch=main&label=build)](https://github.com/Primeeex/preonic-cli/actions)
-[![Python 3.12+](https://img.shields.io/badge/python-3.12%20%7C%203.13-blue.svg)](https://www.python.org/downloads/)
-[![PyPI version](https://img.shields.io/pypi/v/preonic)](https://pypi.org/project/preonic/)
+
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/Primeeex/preonic-cli)](https://github.com/Primeeex/preonic-cli)
 
@@ -21,34 +20,16 @@ diagnostics, security auditing, and more — all under one coherent interface.
 ```
 $ preonic
 
-  ╔══════════════════════════════════════════════════════════╗
-  ║                     PREONIC CLI v1.0.0                  ║
-  ║              Your Terminal, Supercharged                ║
-  ╚══════════════════════════════════════════════════════════╝
+██████╗ ██████╗ ███████╗ ██████╗ ███╗   ██╗██╗ ██████╗
+██╔══██╗██╔══██╗██╔════╝██╔═══██╗████╗  ██║██║██╔════╝
+██████╔╝██████╔╝█████╗  ██║   ██║██╔██╗ ██║██║██║
+██╔═══╝ ██╔══██╗██╔══╝  ██║   ██║██║╚██╗██║██║██║
+██║     ██║  ██║███████╗╚██████╔╝██║ ╚████║██║╚██████╗
+╚═╝     ╚═╝  ╚═╝╚══════╝ ╚═════╝ ╚═╝  ╚═══╝╚═╝ ╚═════╝
+                 C L I
+  Modern CLI Toolkit v1.0.0
 
-  Toolkits
-  ────────────────────────────────────────────────
-  password      Generate, analyze, and validate passwords
-  json          Format, validate, minify, diff, and query JSON
-  text          Count, sort, transform, and clean text
-  dev           UUIDs, hashing, base64, timestamps, regex
-  image         Compress, convert, resize, and inspect images
-  markdown      Convert, preview, and analyze Markdown files
-  network       Ping, DNS lookups, IP, and interface info
-  security      Entropy analysis, hashing, tokens, encryption
-  system        Hardware info, resource monitoring, processes
-  benchmark     Disk, CPU, memory, and filesystem benchmarks
-  uuid          Generate UUIDs (v1, v4, v5)
-  hash          Hash text and files with multiple algorithms
-  encode        Base64, URL, and hex encoding/decoding
-  random        Numbers, strings, bytes, and colors
-  qr            Generate and decode QR codes
-  diff          Text, JSON, and directory diffs
-  env           List, search, export, and compare env vars
-  time          Date/time formatting, timezones, countdowns
-  plugins       Install and manage CLI plugins
-
-  Run 'preonic help' for a full command index.
+Use preonic --help to see available commands.
 ```
 
 ---
@@ -107,7 +88,7 @@ pip install -e ".[dev]"
 
 ### Requirements
 
-- **Python 3.12+** (CPython 3.12 or 3.13)
+- **Python 3.12+** (CPython 3.12 or higher)
 
 ### Optional Extras
 

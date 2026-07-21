@@ -146,7 +146,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ROADMAP.md` with future plans
 
 ### Infrastructure
-- GitHub Actions CI workflow (Python 3.11–3.13)
+- GitHub Actions CI workflow (Python 3.11–3.14)
 - GitHub Actions release workflow with PyPI publishing
 - Issue templates (bug report, feature request)
 - Pull request template
