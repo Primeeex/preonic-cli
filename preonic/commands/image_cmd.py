@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import json
+import json as json_mod
 from pathlib import Path
 from typing import Annotated
 
@@ -59,7 +59,7 @@ def compress(
     if dry_run:
         if obj.json_mode:
             console.print(
-                json.dumps({"dry_run": True, "file": str(path), "quality": quality}, indent=2)
+                json_mod.dumps({"dry_run": True, "file": str(path), "quality": quality}, indent=2)
             )
         else:
             print_info(f"[DRY RUN] Would compress {path} (quality={quality})")
@@ -79,7 +79,7 @@ def compress(
         raise typer.Exit(code=1) from exc
 
     if obj.json_mode:
-        console.print(json.dumps(result, indent=2))
+        console.print(json_mod.dumps(result, indent=2))
     else:
         savings = result["savings_percent"]
         if savings >= 0:
@@ -114,7 +114,9 @@ def convert(
 
     if dry_run:
         if obj.json_mode:
-            console.print(json.dumps({"dry_run": True, "file": file, "output": output}, indent=2))
+            console.print(
+                json_mod.dumps({"dry_run": True, "file": file, "output": output}, indent=2)
+            )
         else:
             print_info(f"[DRY RUN] Would convert {file} to {output}")
         return
@@ -128,7 +130,7 @@ def convert(
         raise typer.Exit(code=1) from exc
 
     if obj.json_mode:
-        console.print(json.dumps(result, indent=2))
+        console.print(json_mod.dumps(result, indent=2))
     else:
         print_success(
             f"Converted to {result['format']}: {result['path']} ({result['size_bytes'] / 1024:.1f} KB)"
@@ -152,7 +154,7 @@ def info(
         raise typer.Exit(code=1) from exc
 
     if obj.json_mode:
-        console.print(json.dumps(info, indent=2, default=str))
+        console.print(json_mod.dumps(info, indent=2, default=str))
     else:
         from rich.table import Table
 
@@ -192,7 +194,7 @@ def metadata(
         raise typer.Exit(code=1) from exc
 
     if obj.json_mode:
-        console.print(json.dumps(data, indent=2, default=str))
+        console.print(json_mod.dumps(data, indent=2, default=str))
     else:
         from rich.table import Table
 
@@ -255,7 +257,7 @@ def batch(
     if dry_run:
         if obj.json_mode:
             console.print(
-                json.dumps(
+                json_mod.dumps(
                     {
                         "dry_run": True,
                         "files": files,
@@ -281,7 +283,7 @@ def batch(
     )
 
     if obj.json_mode:
-        console.print(json.dumps(results, indent=2, default=str))
+        console.print(json_mod.dumps(results, indent=2, default=str))
     else:
         success_count = sum(1 for r in results if "error" not in r)
         error_count = sum(1 for r in results if "error" in r)
@@ -345,10 +347,206 @@ def resize(
         raise typer.Exit(code=1) from exc
 
     if obj.json_mode:
-        console.print(json.dumps(result, indent=2))
+        console.print(json_mod.dumps(result, indent=2))
     else:
         print_success(
             f"Resized: {result['original_width']}x{result['original_height']} "
             f"→ {result['new_width']}x{result['new_height']} "
             f"({result['new_size'] / 1024:.1f} KB)"
         )
+
+
+@app.command()
+def crop(
+    ctx: typer.Context,
+    file: Annotated[str, typer.Argument(help="Input image file path.")],
+    output: Annotated[str, typer.Argument(help="Output file path.")],
+    left: Annotated[int, typer.Option("--left", "-l", help="Left coordinate.")],
+    top: Annotated[int, typer.Option("--top", "-t", help="Top coordinate.")],
+    right: Annotated[int, typer.Option("--right", "-r", help="Right coordinate.")],
+    bottom: Annotated[int, typer.Option("--bottom", "-b", help="Bottom coordinate.")],
+    json_mode: Annotated[bool, typer.Option("--json", help="Output as JSON.")] = False,
+) -> None:
+    """Crop an image to given coordinates."""
+    try:
+        from PIL import Image
+    except ImportError:
+        print_error("Pillow is required. Install it with: pip install Pillow")
+        raise typer.Exit(code=1) from None
+
+    obj = get_context(ctx)
+    use_json = json_mode or obj.json_mode
+    in_path = Path(file)
+    out_path = Path(output)
+
+    try:
+        with Image.open(in_path) as img:
+            cropped = img.crop((left, top, right, bottom))
+            cropped.save(out_path)
+    except Exception as exc:
+        print_error(str(exc))
+        raise typer.Exit(code=1) from exc
+
+    new_size = int(out_path.stat().st_size)
+    result = {
+        "input": str(in_path),
+        "output": str(out_path),
+        "crop_box": [left, top, right, bottom],
+        "new_size": new_size,
+    }
+
+    if use_json:
+        console.print(json_mod.dumps(result, indent=2))
+    else:
+        print_success(
+            f"Cropped to {right - left}x{bottom - top} ({new_size / 1024:.1f} KB) → {out_path}"
+        )
+
+
+@app.command()
+def rotate(
+    ctx: typer.Context,
+    file: Annotated[str, typer.Argument(help="Input image file path.")],
+    output: Annotated[str, typer.Argument(help="Output file path.")],
+    degrees: Annotated[float, typer.Option("--degrees", "-d", help="Rotation angle in degrees.")],
+    expand: Annotated[
+        bool, typer.Option("--expand", help="Expand output to fit rotated image.")
+    ] = False,
+    json_mode: Annotated[bool, typer.Option("--json", help="Output as JSON.")] = False,
+) -> None:
+    """Rotate an image by given degrees."""
+    try:
+        from PIL import Image
+    except ImportError:
+        print_error("Pillow is required. Install it with: pip install Pillow")
+        raise typer.Exit(code=1) from None
+
+    obj = get_context(ctx)
+    use_json = json_mode or obj.json_mode
+    in_path = Path(file)
+    out_path = Path(output)
+
+    try:
+        with Image.open(in_path) as img:
+            rotated = img.rotate(degrees, expand=expand)
+            rotated.save(out_path)
+    except Exception as exc:
+        print_error(str(exc))
+        raise typer.Exit(code=1) from exc
+
+    new_size = int(out_path.stat().st_size)
+    result = {
+        "input": str(in_path),
+        "output": str(out_path),
+        "degrees": degrees,
+        "expand": expand,
+        "new_size": new_size,
+    }
+
+    if use_json:
+        console.print(json_mod.dumps(result, indent=2))
+    else:
+        print_success(
+            f"Rotated {degrees}° ({'expanded' if expand else 'no expand'}) "
+            f"({new_size / 1024:.1f} KB) → {out_path}"
+        )
+
+
+@app.command()
+def flip(
+    ctx: typer.Context,
+    file: Annotated[str, typer.Argument(help="Input image file path.")],
+    output: Annotated[str, typer.Argument(help="Output file path.")],
+    horizontal: Annotated[
+        bool, typer.Option("--horizontal", help="Flip horizontally (left-right).")
+    ] = False,
+    vertical: Annotated[
+        bool, typer.Option("--vertical", help="Flip vertically (top-bottom).")
+    ] = False,
+    json_mode: Annotated[bool, typer.Option("--json", help="Output as JSON.")] = False,
+) -> None:
+    """Flip an image horizontally or vertically."""
+    try:
+        from PIL import Image
+    except ImportError:
+        print_error("Pillow is required. Install it with: pip install Pillow")
+        raise typer.Exit(code=1) from None
+
+    obj = get_context(ctx)
+    use_json = json_mode or obj.json_mode
+    in_path = Path(file)
+    out_path = Path(output)
+
+    if not horizontal and not vertical:
+        print_error("Specify at least one of --horizontal or --vertical.")
+        raise typer.Exit(code=1) from None
+
+    try:
+        with Image.open(in_path) as img:
+            if horizontal:
+                img = img.transpose(Image.Transpose.FLIP_LEFT_RIGHT)  # type: ignore[assignment]
+            if vertical:
+                img = img.transpose(Image.Transpose.FLIP_TOP_BOTTOM)  # type: ignore[assignment]
+            img.save(out_path)
+    except Exception as exc:
+        print_error(str(exc))
+        raise typer.Exit(code=1) from exc
+
+    direction = []
+    if horizontal:
+        direction.append("horizontal")
+    if vertical:
+        direction.append("vertical")
+
+    new_size = int(out_path.stat().st_size)
+    result = {
+        "input": str(in_path),
+        "output": str(out_path),
+        "direction": "+".join(direction),
+        "new_size": new_size,
+    }
+
+    if use_json:
+        console.print(json_mod.dumps(result, indent=2))
+    else:
+        print_success(f"Flipped {'/'.join(direction)} ({new_size / 1024:.1f} KB) → {out_path}")
+
+
+@app.command()
+def grayscale(
+    ctx: typer.Context,
+    file: Annotated[str, typer.Argument(help="Input image file path.")],
+    output: Annotated[str, typer.Argument(help="Output file path.")],
+    json_mode: Annotated[bool, typer.Option("--json", help="Output as JSON.")] = False,
+) -> None:
+    """Convert an image to grayscale."""
+    try:
+        from PIL import Image
+    except ImportError:
+        print_error("Pillow is required. Install it with: pip install Pillow")
+        raise typer.Exit(code=1) from None
+
+    obj = get_context(ctx)
+    use_json = json_mode or obj.json_mode
+    in_path = Path(file)
+    out_path = Path(output)
+
+    try:
+        with Image.open(in_path) as img:
+            gray = img.convert("L")
+            gray.save(out_path)
+    except Exception as exc:
+        print_error(str(exc))
+        raise typer.Exit(code=1) from exc
+
+    new_size = int(out_path.stat().st_size)
+    result = {
+        "input": str(in_path),
+        "output": str(out_path),
+        "new_size": new_size,
+    }
+
+    if use_json:
+        console.print(json_mod.dumps(result, indent=2))
+    else:
+        print_success(f"Converted to grayscale ({new_size / 1024:.1f} KB) → {out_path}")

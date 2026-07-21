@@ -7,6 +7,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.1.0] — 2026-07-22
+
+### Added
+
+#### New Command Groups
+- `math` — Safe expression evaluator, prime numbers, factorial, GCD, LCM, Fibonacci, percentage, base conversion
+- `path` — Path normalization, resolution, joining, splitting, existence checks, metadata
+- `file` — File management: copy, move, delete, touch, size, checksum, head/tail, find, rename, duplicate, info
+- `tree` — Directory tree display with Rich Tree widget, gitignore support, symlink detection, cycle protection
+- `archive` — Create/extract zip and tar.gz/bz2/xz archives with progress callbacks
+- `http` — HTTP client (GET, POST, PUT, DELETE, HEAD) using stdlib urllib with no external deps
+- `date` — Date utilities: today/tomorrow/yesterday, calendar, weekday, add/subtract/diff
+
+#### Expanded Existing Commands
+- `json flatten` / `json unflatten` — dot-notation JSON flattening and unflattening
+- `text wrap` / `text indent` / `text dedent` / `text replace` — text wrapping, indentation, and find-replace
+- `image crop` / `image rotate` / `image flip` / `image grayscale` — image transformations
+- `system battery` — battery status detection
+- `system users` — logged-in users display
+- `system disk` — mounted filesystem usage
+- `network whois` — WHOIS lookup via IANA
+- `network latency` — TCP connect latency measurement
+- `network traceroute` — UDP traceroute with subprocess fallback
+- `markdown toc` — table of contents generation
+- `markdown lint` — basic Markdown linting
+- `markdown stats` — word/line/code statistics
+
+### Fixed
+- `MathService` now correctly validates `ast.Load` context nodes (was rejecting valid function calls)
+- `system_cmd` function name collision for `users` subcommand (renamed to `users_cmd` internally)
+- Archive tar open mode uses Literal-compatible branching for mypy
+
+### Changed
+- Version bumped to 1.1.0
+- 823 total tests (up from 707)
+- All new code passes ruff and mypy with no `# type: ignore` additions
+
+---
+
 ## [1.0.2] — 2026-07-21
 
 ### Fixed

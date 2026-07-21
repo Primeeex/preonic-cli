@@ -1,5 +1,6 @@
 """Service layer."""
 
+from preonic.services.archive_service import ArchiveService
 from preonic.services.audit_service import AuditService
 from preonic.services.benchmark_service import BenchmarkService
 from preonic.services.cache import CacheService
@@ -32,6 +33,7 @@ from preonic.services.image_conversion_service import ImageConversionService
 from preonic.services.image_service import ImageService
 from preonic.services.json_service import JsonService
 from preonic.services.markdown_service import MarkdownService
+from preonic.services.math_service import MathService
 from preonic.services.metadata import MetadataService
 from preonic.services.network_service import NetworkService
 from preonic.services.password import PasswordService
@@ -48,6 +50,7 @@ from preonic.services.uuid_service import UUIDService
 from preonic.services.version import VersionService
 
 __all__ = [
+    "ArchiveService",
     "AuditService",
     "BenchmarkService",
     "CacheService",
@@ -67,6 +70,7 @@ __all__ = [
     "ImageService",
     "JsonService",
     "MarkdownService",
+    "MathService",
     "MetadataService",
     "NetworkService",
     "PasswordService",

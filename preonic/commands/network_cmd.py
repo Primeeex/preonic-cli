@@ -1,7 +1,8 @@
-"""Network commands — ping, dns, ip, ports, discover, interfaces, latency."""
+"""Network commands — ping, dns, ip, ports, interfaces, whois, latency, traceroute."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import statistics
 from typing import Annotated
@@ -14,7 +15,7 @@ from preonic.formatters.output import console, print_error, print_info, print_su
 
 app = typer.Typer(
     invoke_without_command=True,
-    help="Network diagnostics: ping, DNS, IP, ports, interfaces.",
+    help="Network diagnostics: ping, DNS, IP, ports, interfaces, whois, latency, traceroute.",
 )
 
 
@@ -271,7 +272,7 @@ def interfaces(ctx: typer.Context) -> None:
 def latency(
     ctx: typer.Context,
     host: Annotated[str, typer.Argument(help="Hostname or IP address to measure.")],
-    count: Annotated[int, typer.Option("--count", "-c", help="Number of probes.")] = 4,
+    count: Annotated[int, typer.Option("--count", "-c", help="Number of probes.")] = 5,
     timeout: Annotated[
         int, typer.Option("--timeout", "-t", help="Timeout per probe (seconds).")
     ] = 5,
@@ -286,7 +287,7 @@ def latency(
 
     try:
         for _ in range(count):
-            start = time.monotonic()
+            start = time.perf_counter()
             try:
                 sock = socket.create_connection((host, 443), timeout=timeout)
                 sock.close()
@@ -297,7 +298,7 @@ def latency(
                 except (TimeoutError, OSError):
                     times_ms.append(float("inf"))
                     continue
-            elapsed = (time.monotonic() - start) * 1000
+            elapsed = (time.perf_counter() - start) * 1000
             times_ms.append(elapsed)
     except KeyboardInterrupt:
         print_error("Interrupted")
@@ -322,7 +323,7 @@ def latency(
     min_ms = min(reachable)
     max_ms = max(reachable)
     avg_ms = statistics.mean(reachable)
-    jitter = statistics.stdev(reachable) if len(reachable) > 1 else 0.0
+    med_ms = statistics.median(reachable)
 
     data = {
         "host": host,
@@ -332,7 +333,7 @@ def latency(
         "min_ms": round(min_ms, 2),
         "max_ms": round(max_ms, 2),
         "avg_ms": round(avg_ms, 2),
-        "jitter_ms": round(jitter, 2),
+        "median_ms": round(med_ms, 2),
     }
 
     if obj.json_mode:
@@ -348,8 +349,201 @@ def latency(
     table.add_row("Min", f"{min_ms:.2f} ms")
     table.add_row("Max", f"{max_ms:.2f} ms")
     table.add_row("Avg", f"{avg_ms:.2f} ms")
-    table.add_row("Jitter", f"{jitter:.2f} ms")
+    table.add_row("Median", f"{med_ms:.2f} ms")
     table.add_row("Probes", f"{len(reachable)}/{count} received")
     if lost:
         table.add_row("Loss", f"{(lost / count) * 100:.1f}%")
+    console.print(table)
+
+
+@app.command()
+def whois(
+    ctx: typer.Context,
+    domain: Annotated[str, typer.Argument(help="Domain name to look up.")],
+    json_output: Annotated[bool, typer.Option("--json", help="Output as JSON.")] = False,
+) -> None:
+    """Perform a WHOIS lookup on a domain."""
+    import socket
+
+    obj = get_context(ctx)
+
+    try:
+        sock = socket.create_connection(("whois.iana.org", 43), timeout=10)
+        sock.sendall((domain + "\r\n").encode())
+        response = b""
+        while True:
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            response += chunk
+        sock.close()
+    except (TimeoutError, OSError) as exc:
+        print_error(f"WHOIS lookup failed: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    text = response.decode(errors="replace").strip()
+
+    if not text:
+        print_error(f"No WHOIS data returned for {domain}")
+        raise typer.Exit(code=1)
+
+    if obj.json_mode or json_output:
+        console.print(json.dumps({"domain": domain, "response": text}, indent=2))
+        return
+
+    print_success(f"WHOIS record for {domain}:")
+    console.print(text)
+
+
+@app.command()
+def traceroute(
+    ctx: typer.Context,
+    host: Annotated[str, typer.Argument(help="Hostname or IP address to trace.")],
+    max_hops: Annotated[int, typer.Option("--max-hops", help="Maximum number of hops.")] = 30,
+    timeout: Annotated[int, typer.Option("--timeout", "-t", help="Timeout per hop (seconds).")] = 2,
+    json_output: Annotated[bool, typer.Option("--json", help="Output as JSON.")] = False,
+) -> None:
+    """Perform a traceroute to a host using UDP with ICMP fallback."""
+    import platform
+    import socket
+    import subprocess
+
+    obj = get_context(ctx)
+
+    hops: list[dict[str, str | None]] = []
+
+    # Attempt raw UDP traceroute first
+    try:
+        dest_ip = socket.gethostbyname(host)
+    except socket.gaierror as exc:
+        print_error(f"Cannot resolve {host}: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    raw_failed = False
+    try:
+        recv_sock = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)
+        recv_sock.settimeout(timeout)
+    except (PermissionError, OSError):
+        raw_failed = True
+
+    if not raw_failed:
+        try:
+            for ttl in range(1, max_hops + 1):
+                send_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+                send_sock.setsockopt(socket.IPPROTO_IP, socket.IP_TTL, ttl)
+                send_sock.settimeout(timeout)
+                send_sock.bind(("", 0))
+                dest_port = 33434 + ttl
+                send_sock.sendto(b"", (dest_ip, dest_port))
+
+                hop_ip = None
+                hop_name = None
+                hop_times: list[float] = []
+
+                for _ in range(3):
+                    try:
+                        _data, addr = recv_sock.recvfrom(512)
+                        hop_ip = addr[0]
+                        hop_times.append(round(timeout * 1000, 2))
+                    except (TimeoutError, OSError):
+                        hop_times.append(0.0)
+
+                if hop_ip:
+                    try:
+                        hop_name = socket.gethostbyaddr(hop_ip)[0]
+                    except (socket.herror, socket.gaierror, OSError):
+                        hop_name = None
+
+                hop_entry: dict[str, str | None] = {
+                    "ttl": str(ttl),
+                    "ip": hop_ip,
+                    "hostname": hop_name,
+                    "rtt1": str(hop_times[0]) if hop_times[0] else None,
+                    "rtt2": str(hop_times[1]) if len(hop_times) > 1 and hop_times[1] else None,
+                    "rtt3": str(hop_times[2]) if len(hop_times) > 2 and hop_times[2] else None,
+                }
+                hops.append(hop_entry)
+
+                if hop_ip == dest_ip:
+                    break
+
+                send_sock.close()
+        except KeyboardInterrupt:
+            print_error("Interrupted")
+            raise typer.Exit(code=1) from None
+        finally:
+            recv_sock.close()
+            with contextlib.suppress(UnboundLocalError, OSError):
+                send_sock.close()
+    else:
+        # Fallback to system traceroute/tracert
+        system = platform.system().lower()
+        if system == "windows":
+            cmd = ["tracert", "-w", str(timeout * 1000), "-h", str(max_hops), host]
+        else:
+            cmd = ["traceroute", "-m", str(max_hops), "-w", str(timeout), host]
+
+        try:
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=(max_hops * timeout) + 10,
+            )
+        except FileNotFoundError:
+            print_error(
+                "Raw sockets require elevated privileges and the system traceroute "
+                "command was not found."
+            )
+            raise typer.Exit(code=1) from None
+
+        for line in result.stdout.splitlines():
+            parts = line.split()
+            if not parts or parts[0] in ("traceroute", "Tracing", "over"):
+                continue
+            ttl_val = parts[0]
+            ip_val = None
+            hostname_val = None
+            rtt_vals = [p for p in parts[1:] if p not in ("ms", "*")]
+
+            if len(parts) > 1 and ("." in parts[1] or parts[1] == "*"):
+                ip_val = parts[1] if parts[1] != "*" else None
+
+            hop_entry = {
+                "ttl": ttl_val,
+                "ip": ip_val,
+                "hostname": hostname_val,
+                "rtt1": rtt_vals[0] if len(rtt_vals) > 0 else None,
+                "rtt2": rtt_vals[1] if len(rtt_vals) > 1 else None,
+                "rtt3": rtt_vals[2] if len(rtt_vals) > 2 else None,
+            }
+            hops.append(hop_entry)
+
+        if result.returncode != 0 and not hops:
+            print_error(f"Traceroute failed: {result.stderr.strip()}")
+            raise typer.Exit(code=1)
+
+    if obj.json_mode or json_output:
+        console.print(json.dumps({"host": host, "dest_ip": dest_ip, "hops": hops}, indent=2))
+        return
+
+    from rich.table import Table
+
+    print_success(f"Traceroute to {host} ({dest_ip}):")
+    table = Table(box=None, padding=(0, 2))
+    table.add_column("TTL", style="bold")
+    table.add_column("Host")
+    table.add_column("IP")
+    table.add_column("RTT 1")
+    table.add_column("RTT 2")
+    table.add_column("RTT 3")
+
+    for hop in hops:
+        name = hop["hostname"] or "*"
+        ip = hop["ip"] or "*"
+        rtt1 = f"{hop['rtt1']} ms" if hop["rtt1"] else "*"
+        rtt2 = f"{hop['rtt2']} ms" if hop["rtt2"] else "*"
+        rtt3 = f"{hop['rtt3']} ms" if hop["rtt3"] else "*"
+        table.add_row(hop["ttl"], name, ip, rtt1, rtt2, rtt3)
+
     console.print(table)

@@ -253,3 +253,83 @@ def dedupe(
     text = _read_input(ctx, file)
     result = TextService.dedupe_lines(text)
     _output(ctx, result)
+
+
+@app.command()
+def wrap(
+    ctx: typer.Context,
+    text: Annotated[str | None, typer.Argument(help="Text to wrap.")] = None,
+    file: Annotated[str | None, typer.Option("--file", "-f", help="File to read.")] = None,
+    width: Annotated[int, typer.Option("--width", "-w", help="Wrap width.")] = 80,
+) -> None:
+    """Wrap text to a given width."""
+    import textwrap
+
+    obj = get_context(ctx)
+    input_text = text or _read_input(ctx, file)
+    result = "\n".join(textwrap.wrap(input_text, width=width))
+    if obj.json_mode:
+        console.print(json_mod.dumps({"result": result}, indent=2))
+    else:
+        console.print(result)
+
+
+@app.command()
+def indent(
+    ctx: typer.Context,
+    text: Annotated[str | None, typer.Argument(help="Text to indent.")] = None,
+    file: Annotated[str | None, typer.Option("--file", "-f", help="File to read.")] = None,
+    spaces: Annotated[int, typer.Option("--spaces", "-s", help="Number of spaces.")] = 4,
+    prefix: Annotated[str | None, typer.Option("--prefix", "-p", help="Prefix string.")] = None,
+) -> None:
+    """Indent text by N spaces or a prefix string."""
+    obj = get_context(ctx)
+    input_text = text or _read_input(ctx, file)
+    indent_str = prefix if prefix is not None else " " * spaces
+    result = "\n".join(indent_str + line for line in input_text.splitlines())
+    if obj.json_mode:
+        console.print(json_mod.dumps({"result": result}, indent=2))
+    else:
+        console.print(result)
+
+
+@app.command()
+def dedent(
+    ctx: typer.Context,
+    text: Annotated[str | None, typer.Argument(help="Text to dedent.")] = None,
+    file: Annotated[str | None, typer.Option("--file", "-f", help="File to read.")] = None,
+) -> None:
+    """Remove common leading whitespace."""
+    import textwrap
+
+    obj = get_context(ctx)
+    input_text = text or _read_input(ctx, file)
+    result = textwrap.dedent(input_text)
+    if obj.json_mode:
+        console.print(json_mod.dumps({"result": result}, indent=2))
+    else:
+        console.print(result)
+
+
+@app.command()
+def replace(
+    ctx: typer.Context,
+    text: Annotated[str | None, typer.Argument(help="Text to search in.")] = None,
+    file: Annotated[str | None, typer.Option("--file", "-f", help="File to read.")] = None,
+    find: Annotated[str, typer.Argument(help="String or pattern to find.")] = "",
+    replacement: Annotated[str, typer.Argument(help="Replacement string.")] = "",
+    regex: Annotated[bool, typer.Option("--regex", "-r", help="Use regex.")] = False,
+) -> None:
+    """Find and replace text, with optional regex."""
+    import re
+
+    obj = get_context(ctx)
+    input_text = text or _read_input(ctx, file)
+    if regex:
+        result = re.sub(find, replacement, input_text)
+    else:
+        result = input_text.replace(find, replacement)
+    if obj.json_mode:
+        console.print(json_mod.dumps({"result": result}, indent=2))
+    else:
+        console.print(result)

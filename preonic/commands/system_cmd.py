@@ -411,3 +411,221 @@ def uptime(ctx: typer.Context) -> None:
     table.add_row("Uptime", readable)
     table.add_row("Boot Time", str(data["boot_time"]))
     console.print(table)
+
+
+# ── battery ───────────────────────────────────────────────────────────
+
+
+@app.command()
+def battery(ctx: typer.Context) -> None:
+    """Show battery status if available."""
+    from preonic.formatters.output import print_success
+
+    obj = get_context(ctx)
+    data: dict[str, object] = {}
+
+    try:
+        import psutil
+
+        bat = psutil.sensors_battery()
+        if bat is None:
+            if obj.json_mode:
+                console.print(json.dumps({"available": False}))
+            else:
+                print_info("No battery detected on this system.")
+            return
+        data = {
+            "available": True,
+            "percent": bat.percent,
+            "power_plugged": bat.power_plugged,
+            "secs_left": bat.secsleft if bat.secsleft > 0 else None,
+        }
+    except (ImportError, AttributeError, OSError):
+        path = "/sys/class/power_supply/BAT0"
+        try:
+            with open(f"{path}/capacity") as f:
+                data["percent"] = int(f.read().strip())
+            with open(f"{path}/status") as f:
+                status = f.read().strip()
+            data["power_plugged"] = status == "Charging"
+            data["available"] = True
+            data["secs_left"] = None
+        except (OSError, ValueError):
+            if obj.json_mode:
+                console.print(json.dumps({"available": False}))
+            else:
+                print_info("No battery detected on this system.")
+            return
+
+    if obj.json_mode:
+        console.print(json.dumps(data, indent=2))
+        return
+
+    from rich.table import Table
+
+    table = Table(show_header=False, box=None, padding=(0, 2))
+    table.add_column("Property", style="bold cyan")
+    table.add_column("Value")
+    table.add_row("Battery", "Present")
+    table.add_row("Charge", f"{data['percent']}%")
+    table.add_row("Plugged In", str(data["power_plugged"]))
+    secs_left = data.get("secs_left")
+    if secs_left is not None:
+        mins = int(str(secs_left)) // 60
+        table.add_row("Time Left", f"{mins} min")
+    console.print(table)
+    print_success(f"Battery at {data['percent']}%")
+
+
+# ── users ─────────────────────────────────────────────────────────────
+
+
+@app.command()
+def users_cmd(ctx: typer.Context) -> None:
+    """Show logged-in users."""
+    import datetime
+
+    obj = get_context(ctx)
+    user_list: list[dict[str, str]] = []
+
+    try:
+        import psutil
+
+        for u in psutil.users():
+            user_list.append(
+                {
+                    "user": u.name,
+                    "terminal": u.terminal,
+                    "host": u.host,
+                    "started": datetime.datetime.fromtimestamp(u.started).isoformat()
+                    if u.started
+                    else "",
+                }
+            )
+    except (ImportError, OSError):
+        try:
+            import subprocess
+
+            result = subprocess.run(
+                ["who"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            for line in result.stdout.strip().splitlines():
+                parts = line.split()
+                if len(parts) >= 5:
+                    user_list.append(
+                        {
+                            "user": parts[0],
+                            "terminal": parts[1],
+                            "host": parts[2],
+                            "started": f"{parts[3]} {parts[4]}",
+                        }
+                    )
+        except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+            pass
+
+    if obj.json_mode:
+        console.print(json.dumps({"users": user_list}, indent=2))
+        return
+
+    if not user_list:
+        print_info("No users currently logged in.")
+        return
+
+    from rich.table import Table
+
+    table = Table(title="Logged-in Users")
+    table.add_column("User", style="bold")
+    table.add_column("Terminal")
+    table.add_column("Host")
+    table.add_column("Login Time")
+    for u in user_list:
+        table.add_row(u["user"], u["terminal"], u["host"], u["started"])
+    console.print(table)
+
+
+# ── disk ──────────────────────────────────────────────────────────────
+
+
+@app.command()
+def disk(ctx: typer.Context) -> None:
+    """Show disk usage for mounted filesystems."""
+    import shutil
+
+    obj = get_context(ctx)
+
+    def _fmt(n: float) -> str:
+        for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
+            if abs(n) < 1024:
+                return f"{n:.1f} {unit}" if unit != "B" else f"{n} B"
+            n /= 1024
+        return f"{n:.1f} PiB"
+
+    partitions: list[dict[str, object]] = []
+    seen: set[str] = set()
+
+    try:
+        import psutil
+
+        for p in psutil.disk_partitions(all=False):
+            if p.mountpoint in seen:
+                continue
+            seen.add(p.mountpoint)
+            try:
+                usage = psutil.disk_usage(p.mountpoint)
+                partitions.append(
+                    {
+                        "mount": p.mountpoint,
+                        "device": p.device,
+                        "fstype": p.fstype,
+                        "total": usage.total,
+                        "used": usage.used,
+                        "free": usage.free,
+                        "percent": usage.percent,
+                    }
+                )
+            except (PermissionError, OSError):
+                continue
+    except ImportError:
+        st = shutil.disk_usage("/")
+        partitions.append(
+            {
+                "mount": "/",
+                "device": "unknown",
+                "fstype": "unknown",
+                "total": st.total,
+                "used": st.used,
+                "free": st.free,
+                "percent": round(st.used / st.total * 100, 1) if st.total else 0,
+            }
+        )
+
+    if obj.json_mode:
+        console.print(json.dumps({"partitions": partitions}, indent=2))
+        return
+
+    from rich.table import Table
+
+    table = Table(title="Disk Usage")
+    table.add_column("Mount", style="bold")
+    table.add_column("Device")
+    table.add_column("Type")
+    table.add_column("Total", justify="right")
+    table.add_column("Used", justify="right")
+    table.add_column("Free", justify="right")
+    table.add_column("Use%", justify="right")
+    for p in partitions:
+        pct = float(str(p["percent"]))
+        style = "red" if pct > 90 else "yellow" if pct > 75 else ""
+        table.add_row(
+            str(p["mount"]),
+            str(p["device"]),
+            str(p["fstype"]),
+            _fmt(int(str(p["total"]))),
+            _fmt(int(str(p["used"]))),
+            _fmt(int(str(p["free"]))),
+            f"[{style}]{pct}%[/]" if style else f"{pct}%",
+        )
+    console.print(table)

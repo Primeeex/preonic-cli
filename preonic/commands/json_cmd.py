@@ -278,3 +278,78 @@ def merge(
             print_success(f"Merged {len(files)} files -> {out_path}")
     else:
         console.print(result_str)
+
+
+@app.command()
+def flatten(
+    ctx: typer.Context,
+    file: Annotated[str | None, typer.Option("--file", "-f", help="JSON file to read.")] = None,
+    separator: Annotated[str, typer.Option("--separator", "-s", help="Key separator.")] = ".",
+    json_out: Annotated[bool, typer.Option("--json", "-j", help="Output raw JSON.")] = False,
+) -> None:
+    """Flatten a nested JSON object into dot-notation keys."""
+    obj = get_context(ctx)
+    text = _read_input(ctx, file)
+
+    try:
+        data = json_mod.loads(text)
+    except json_mod.JSONDecodeError as exc:
+        print_error(f"Invalid JSON: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    if not isinstance(data, dict):
+        print_error("Input must be a JSON object.")
+        raise typer.Exit(code=1)
+
+    def _flatten(obj: Any, prefix: str = "") -> dict[str, Any]:
+        items: dict[str, Any] = {}
+        for key, value in obj.items():
+            new_key = f"{prefix}{separator}{key}" if prefix else key
+            if isinstance(value, dict):
+                items.update(_flatten(value, new_key))
+            else:
+                items[new_key] = value
+        return items
+
+    result = _flatten(data)
+
+    if obj.json_mode or json_out:
+        console.print(json_mod.dumps(result, indent=2, default=str))
+    else:
+        for key, value in result.items():
+            console.print(f"[bold cyan]{key}:[/] {json_mod.dumps(value, default=str)}")
+
+
+@app.command()
+def unflatten(
+    ctx: typer.Context,
+    file: Annotated[str | None, typer.Option("--file", "-f", help="JSON file to read.")] = None,
+    separator: Annotated[str, typer.Option("--separator", "-s", help="Key separator.")] = ".",
+    json_out: Annotated[bool, typer.Option("--json", "-j", help="Output raw JSON.")] = False,
+) -> None:
+    """Convert dot-notation keys back to nested JSON."""
+    obj = get_context(ctx)
+    text = _read_input(ctx, file)
+
+    try:
+        data = json_mod.loads(text)
+    except json_mod.JSONDecodeError as exc:
+        print_error(f"Invalid JSON: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    if not isinstance(data, dict):
+        print_error("Input must be a JSON object.")
+        raise typer.Exit(code=1)
+
+    result: dict[str, Any] = {}
+    for flat_key, value in data.items():
+        keys = flat_key.split(separator)
+        current = result
+        for part in keys[:-1]:
+            current = current.setdefault(part, {})
+        current[keys[-1]] = value
+
+    if obj.json_mode or json_out:
+        console.print(json_mod.dumps(result, indent=2, default=str))
+    else:
+        console.print(json_mod.dumps(result, indent=2, default=str))
