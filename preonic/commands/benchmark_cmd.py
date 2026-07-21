@@ -87,6 +87,14 @@ def disk(
     console.print(table)
 
 
+def _cpu_worker(iterations: int) -> int:
+    """CPU benchmark worker (module-level for multiprocessing pickling)."""
+    count = 0
+    for i in range(iterations):
+        count += i * i
+    return count
+
+
 @app.command()
 def cpu(
     ctx: typer.Context,
@@ -99,12 +107,6 @@ def cpu(
 
     import multiprocessing
 
-    def _worker(iterations: int) -> int:
-        count = 0
-        for i in range(iterations):
-            count += i * i
-        return count
-
     iterations_per_sec = 5_000_000
     workers = multiprocessing.cpu_count()
     total_iterations = 0
@@ -114,7 +116,7 @@ def cpu(
 
     pool = multiprocessing.Pool(processes=workers)
     while time.perf_counter() < end_time:
-        results = pool.map(_worker, [iterations_per_sec] * workers)
+        results = pool.map(_cpu_worker, [iterations_per_sec] * workers)
         total_iterations += sum(results)
 
     pool.close()

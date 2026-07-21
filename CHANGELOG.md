@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.2] — 2026-07-21
+
+### Fixed
+- `preonic qr decode` now detects missing zbar C library (not just missing Python package) and gives per-distro install instructions
+- Fixed `preonic qr` callback exit code (removed conflicting `no_args_is_help=True`)
+- Updated error messages to include Fedora and Windows zbar install instructions
+- Added test suite for QR commands with mocked pyzbar
+- Updated all version strings to 1.0.2
+
+### Changed
+- 707 total tests passing
+
 ## [1.0.1] — 2026-07-21
 
 ### Added

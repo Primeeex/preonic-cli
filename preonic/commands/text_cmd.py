@@ -17,6 +17,13 @@ app = typer.Typer(
 )
 
 
+@app.callback(invoke_without_command=True)
+def _main(ctx: typer.Context) -> None:
+    if ctx.invoked_subcommand is not None:
+        return
+    console.print("Use [cyan]'preonic text --help'[/] for available commands.")
+
+
 def _read_input(ctx: typer.Context, file: str | None = None) -> str:
     """Read text from file or stdin."""
     if file:

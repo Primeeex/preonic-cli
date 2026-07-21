@@ -38,7 +38,7 @@ def number(
     obj = get_context(ctx)
 
     if min_val > max_val:
-        console.print("[red]Error: --min must be <= --max[/]")
+        print_error("--min must be <= --max")
         raise typer.Exit(code=1)
 
     numbers = [random.randint(min_val, max_val) for _ in range(count)]

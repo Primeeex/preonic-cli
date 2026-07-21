@@ -26,7 +26,7 @@ What actually happened. Include any error messages or output.
 ## Environment
 
 - **OS**: [e.g., Ubuntu 24.04, macOS 14, Windows 11]
-- **preonic version**: [e.g., 1.0.1] (run `preonic version`)
+- **preonic version**: [e.g., 1.0.2] (run `preonic version`)
 - **Python version**: [e.g., 3.12.4] (run `python --version`)
 - **Terminal**: [e.g., GNOME Terminal, iTerm2, Windows Terminal]
 

@@ -12,7 +12,7 @@ __all__ = [
 ]
 
 APP_NAME: str = "preonic"
-APP_VERSION: str = "1.0.1"
+APP_VERSION: str = "1.0.2"
 APP_DESCRIPTION: str = "A modern command-line toolkit for everyday tasks."
 CONFIG_FILENAME: str = "config.yaml"
 LOG_FILENAME: str = "preonic.log"

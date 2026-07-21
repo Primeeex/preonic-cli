@@ -27,7 +27,7 @@ $ preonic
 ██║     ██║  ██║███████╗╚██████╔╝██║ ╚████║██║╚██████╗
 ╚═╝     ╚═╝  ╚═╝╚══════╝ ╚═════╝ ╚═╝  ╚═══╝╚═╝ ╚═════╝
                  C L I
-  Modern CLI Toolkit v1.0.1
+  Modern CLI Toolkit v1.0.2
 
 Use preonic --help to see available commands.
 ```

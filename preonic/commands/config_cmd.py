@@ -79,7 +79,7 @@ def get(
         console.print(f"  [bold cyan]{key}[/] = {value}")
 
 
-@app.command()
+@app.command(name="set")
 def set_(
     ctx: typer.Context,
     key: Annotated[str, typer.Argument(help="Configuration key (dot notation)")],

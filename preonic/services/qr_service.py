@@ -81,7 +81,15 @@ class QRService:
 
         try:
             from pyzbar import pyzbar
-        except ImportError:
+        except ImportError as e:
+            if "zbar" in str(e).lower():
+                raise CommandError(
+                    "zbar shared library not found. Install with:\n"
+                    "  Ubuntu/Debian: sudo apt install libzbar0\n"
+                    "  Fedora: sudo dnf install zbar\n"
+                    "  macOS: brew install zbar\n"
+                    "  Windows: pyzbar includes the DLL, or choco install zbar"
+                ) from e
             raise CommandError(
                 "pyzbar is required for decoding. Install with: pip install pyzbar"
             ) from None

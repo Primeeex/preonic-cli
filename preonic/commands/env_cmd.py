@@ -26,7 +26,7 @@ def _main(ctx: typer.Context) -> None:
     console.print("Use [cyan]'preonic env --help'[/] for available commands.")
 
 
-@app.command()
+@app.command(name="list")
 def list_vars(
     ctx: typer.Context,
     sort: Annotated[bool, typer.Option("--sort", "-s", help="Sort by variable name.")] = True,

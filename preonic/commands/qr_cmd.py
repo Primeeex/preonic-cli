@@ -14,8 +14,7 @@ from preonic.formatters.output import console, print_error, print_success
 app = typer.Typer(
     name="qr",
     help="Generate and decode QR codes.",
-    no_args_is_help=True,
-    callback=lambda: None,
+    invoke_without_command=True,
 )
 
 
@@ -102,9 +101,23 @@ def decode(
 
     try:
         from PIL import Image
-        from pyzbar.pyzbar import decode as pyzbar_decode
     except ImportError:
-        print_error("Required packages not installed. Install with: pip install pyzbar Pillow")
+        print_error("Pillow is required. Install with: pip install Pillow")
+        raise typer.Exit(code=1) from None
+
+    try:
+        from pyzbar.pyzbar import decode as pyzbar_decode
+    except ImportError as e:
+        if "zbar" in str(e).lower():
+            print_error(
+                "zbar shared library not found. Install with:\n"
+                "  Ubuntu/Debian: sudo apt install libzbar0\n"
+                "  Fedora: sudo dnf install zbar\n"
+                "  macOS: brew install zbar\n"
+                "  Windows: pyzbar includes the DLL, or choco install zbar"
+            )
+        else:
+            print_error("pyzbar is required. Install with: pip install pyzbar")
         raise typer.Exit(code=1) from None
 
     img = Image.open(str(path))

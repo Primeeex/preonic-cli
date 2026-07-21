@@ -82,7 +82,7 @@ def generate(
         console.print(json.dumps({"passwords": [str(p) for p in passwords]}, indent=2))
     else:
         for pwd in passwords:
-            console.print(f"  [bold cyan]{pwd}[/]")
+            console.print(f"  {pwd}", style="bold cyan")
 
     if copy and passwords:
         if PasswordService.copy_to_clipboard(str(passwords[0])):
