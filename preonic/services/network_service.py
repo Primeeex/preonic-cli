@@ -95,11 +95,10 @@ class NetworkService:
     @staticmethod
     def local_ip() -> str:
         try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            s.settimeout(1)
-            s.connect(("8.8.8.8", 80))
-            ip: str = s.getsockname()[0]
-            s.close()
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.settimeout(1)
+                s.connect(("8.8.8.8", 80))
+                ip: str = s.getsockname()[0]
             return ip
         except OSError:
             return "127.0.0.1"

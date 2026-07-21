@@ -7,6 +7,7 @@ that are shared across many command groups.
 from __future__ import annotations
 
 import contextlib
+import datetime
 import fnmatch
 import hashlib
 import os
@@ -180,8 +181,8 @@ def file_info(path: Path) -> FileInfo:
     return FileInfo(
         path=str(path),
         size=st.st_size if path.is_file() else 0,
-        modified=__import__("datetime").datetime.fromtimestamp(st.st_mtime),
-        created=__import__("datetime").datetime.fromtimestamp(st.st_ctime),
+        modified=datetime.datetime.fromtimestamp(st.st_mtime),
+        created=datetime.datetime.fromtimestamp(st.st_ctime),
         is_dir=path.is_dir(),
         is_symlink=path.is_symlink(),
         permissions=stat.filemode(st.st_mode),

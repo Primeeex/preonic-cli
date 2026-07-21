@@ -22,9 +22,6 @@ if TYPE_CHECKING:
 
     from preonic.config import ConfigManager
 
-if __name__ != "__main__":
-    pass
-
 __all__ = [
     "ConfigurationService",
 ]

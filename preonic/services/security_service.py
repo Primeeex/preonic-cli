@@ -150,8 +150,10 @@ class SecurityService:
         *,
         file: str | Path | None = None,
     ) -> dict[str, Any]:
+        import hmac
+
         result = SecurityService.hash_data(data, algorithm, file=file)
-        match = result["hexdigest"] == expected_hash.lower()
+        match = hmac.compare_digest(result["hexdigest"], expected_hash.lower())
         return {
             "algorithm": algorithm,
             "expected": expected_hash,

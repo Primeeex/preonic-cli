@@ -50,10 +50,9 @@ class PortScannerService:
         results: list[dict[str, Any]] = []
         for port in ports:
             try:
-                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-                sock.settimeout(timeout)
-                result = sock.connect_ex((host, port))
-                sock.close()
+                with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+                    sock.settimeout(timeout)
+                    result = sock.connect_ex((host, port))
                 is_open = result == 0
                 service = _COMMON_PORTS.get(port, "")
                 results.append(

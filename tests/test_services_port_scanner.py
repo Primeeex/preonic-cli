@@ -16,6 +16,12 @@ class TestPortScannerService:
             def __init__(self, *args: object, **kwargs: object) -> None:
                 pass
 
+            def __enter__(self) -> FakeSocket:
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                pass
+
             def settimeout(self, timeout: float) -> None:
                 pass
 
@@ -51,6 +57,12 @@ class TestPortScannerService:
 
         class FakeSocket:
             def __init__(self, *args: object, **kwargs: object) -> None:
+                pass
+
+            def __enter__(self) -> FakeSocket:
+                return self
+
+            def __exit__(self, *args: object) -> None:
                 pass
 
             def settimeout(self, timeout: float) -> None:

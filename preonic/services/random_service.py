@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import random
 import secrets
 import string
@@ -74,7 +75,7 @@ class RandomService:
             "bytes": data.hex(),
             "length": length,
             "hex": data.hex(),
-            "base64": __import__("base64").b64encode(data).decode("ascii"),
+            "base64": base64.b64encode(data).decode("ascii"),
         }
 
     @staticmethod

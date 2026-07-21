@@ -30,26 +30,28 @@ class BenchmarkService:
         if size < 1 or size > 1024:
             raise CommandError("Size must be between 1 and 1024 MB.")
 
+        own_dir = path is None
         test_dir = Path(path) if path else Path(tempfile.mkdtemp(prefix="preonic_bench_"))
         test_file = test_dir / "bench_test.bin"
-        data = os.urandom(size * 1024 * 1024)
+        try:
+            data = os.urandom(size * 1024 * 1024)
 
-        # Write benchmark
-        start = time.perf_counter()
-        test_file.write_bytes(data)
-        write_time = time.perf_counter() - start
-        write_speed = size / write_time if write_time > 0 else float("inf")
+            # Write benchmark
+            start = time.perf_counter()
+            test_file.write_bytes(data)
+            write_time = time.perf_counter() - start
+            write_speed = size / write_time if write_time > 0 else float("inf")
 
-        # Read benchmark
-        start = time.perf_counter()
-        _ = test_file.read_bytes()
-        read_time = time.perf_counter() - start
-        read_speed = size / read_time if read_time > 0 else float("inf")
-
-        # Cleanup
-        test_file.unlink(missing_ok=True)
-        if path is None:
-            shutil.rmtree(test_dir, ignore_errors=True)
+            # Read benchmark
+            start = time.perf_counter()
+            _ = test_file.read_bytes()
+            read_time = time.perf_counter() - start
+            read_speed = size / read_time if read_time > 0 else float("inf")
+        finally:
+            # Cleanup
+            test_file.unlink(missing_ok=True)
+            if own_dir:
+                shutil.rmtree(test_dir, ignore_errors=True)
 
         return {
             "size_mb": size,

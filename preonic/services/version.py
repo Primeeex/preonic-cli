@@ -54,7 +54,7 @@ class VersionService:
             import preonic
 
             return str(Path(preonic.__file__).parent)
-        except Exception:
+        except (ImportError, AttributeError, OSError):
             return None
 
     @staticmethod

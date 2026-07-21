@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import platform
@@ -45,7 +46,7 @@ def _check_required_deps() -> DiagnosticCheck:
     versions = {}
     for display, mod_name in deps:
         try:
-            mod = __import__(mod_name)
+            mod = importlib.import_module(mod_name)
             versions[display] = getattr(mod, "__version__", "installed")
         except ImportError:
             missing.append(display)

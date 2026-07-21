@@ -35,8 +35,12 @@ class DeveloperService:
         for _ in range(count):
             if version == 1:
                 uuids.append(str(_uuid.uuid1()))
-            elif version == 4 or version == 7:
+            elif version == 4:
                 uuids.append(str(_uuid.uuid4()))
+            elif version == 7:
+                raise CommandError(
+                    "UUID v7 is not yet supported. Install the `uuid7` package for v7 support."
+                )
             else:
                 raise CommandError(f"Unsupported UUID version: {version}")
         return uuids

@@ -44,24 +44,23 @@ class ImageService:
         except ImportError:
             raise CommandError("Pillow is required. Install with: pip install Pillow") from None
 
-        img: PILImage.Image = Image.open(path)
-        info: dict[str, Any] = {
-            "path": str(path),
-            "format": img.format or "",
-            "mode": img.mode,
-            "width": img.width,
-            "height": img.height,
-            "size_bytes": path.stat().st_size,
-            "aspect_ratio": round(img.width / img.height, 4) if img.height else 0,
-        }
-        exif_data: dict[str, Any] = {}
-        if hasattr(img, "_getexif") and img._getexif():
-            for tag_id, value in img._getexif().items():
-                tag_name = TAGS.get(tag_id, tag_id)
-                exif_data[str(tag_name)] = str(value)
-        if exif_data:
-            info["exif"] = exif_data
-        img.close()
+        with Image.open(path) as img:
+            info: dict[str, Any] = {
+                "path": str(path),
+                "format": img.format or "",
+                "mode": img.mode,
+                "width": img.width,
+                "height": img.height,
+                "size_bytes": path.stat().st_size,
+                "aspect_ratio": round(img.width / img.height, 4) if img.height else 0,
+            }
+            exif_data: dict[str, Any] = {}
+            if hasattr(img, "_getexif") and img._getexif():
+                for tag_id, value in img._getexif().items():
+                    tag_name = TAGS.get(tag_id, tag_id)
+                    exif_data[str(tag_name)] = str(value)
+            if exif_data:
+                info["exif"] = exif_data
         return info
 
     @staticmethod
@@ -86,33 +85,39 @@ class ImageService:
         if out.exists() and not overwrite and out != path:
             raise CommandError(f"Output exists: {out}. Use --overwrite to replace.")
 
-        img: PILImage.Image = Image.open(path)
-        original_size = path.stat().st_size
+        with Image.open(path) as img:
+            original_size = path.stat().st_size
 
-        if max_width or max_height:
-            img.thumbnail(
-                (max_width or img.width, max_height or img.height), Image.Resampling.LANCZOS
-            )
+            if max_width or max_height:
+                img.thumbnail(
+                    (max_width or img.width, max_height or img.height), Image.Resampling.LANCZOS
+                )
 
-        save_kwargs: dict[str, Any] = {"quality": quality, "optimize": True}
-        ext = out.suffix.lower()
-        if ext in (".jpg", ".jpeg"):
-            save_kwargs["progressive"] = True
-        elif ext == ".webp":
-            pass
-        if img.mode in ("RGBA", "P") and ext in (".jpg", ".jpeg"):
-            img = img.convert("RGB")
+            save_kwargs: dict[str, Any] = {"quality": quality, "optimize": True}
+            ext = out.suffix.lower()
+            if ext in (".jpg", ".jpeg"):
+                save_kwargs["progressive"] = True
+            elif ext == ".webp":
+                pass
 
-        if preserve_metadata and ext in (".jpg", ".jpeg"):
-            exif_data = ImageService._get_exif_bytes(img)
-            if exif_data:
-                save_kwargs["exif"] = exif_data
+            if preserve_metadata and ext in (".jpg", ".jpeg"):
+                exif_data = ImageService._get_exif_bytes(img)
+                if exif_data:
+                    save_kwargs["exif"] = exif_data
 
-        img.save(out, **save_kwargs)
-        new_size = out.stat().st_size
-        saved_width = img.width
-        saved_height = img.height
-        img.close()
+            convert_img: PILImage.Image | None = None
+            if img.mode in ("RGBA", "P") and ext in (".jpg", ".jpeg"):
+                convert_img = img.convert("RGB")
+                save_img = convert_img
+            else:
+                save_img = img
+
+            save_img.save(out, **save_kwargs)
+            new_size = out.stat().st_size
+            saved_width = save_img.width
+            saved_height = save_img.height
+            if convert_img is not None:
+                convert_img.close()
 
         return {
             "path": str(out),
@@ -151,16 +156,22 @@ class ImageService:
         if output.exists() and not overwrite:
             raise CommandError(f"Output exists: {output}. Use --overwrite to replace.")
 
-        img: PILImage.Image = Image.open(path)
-        save_kwargs: dict[str, Any] = {"quality": quality, "optimize": True}
-        if ext in ("jpg", "jpeg"):
-            save_kwargs["progressive"] = True
-        if img.mode in ("RGBA", "P") and ext in ("jpg", "jpeg"):
-            img = img.convert("RGB")
+        convert_img: PILImage.Image | None = None
+        with Image.open(path) as img:
+            save_kwargs: dict[str, Any] = {"quality": quality, "optimize": True}
+            if ext in ("jpg", "jpeg"):
+                save_kwargs["progressive"] = True
 
-        img.save(output, **save_kwargs)
-        new_size = output.stat().st_size
-        img.close()
+            if img.mode in ("RGBA", "P") and ext in ("jpg", "jpeg"):
+                convert_img = img.convert("RGB")
+                save_img = convert_img
+            else:
+                save_img = img
+
+            save_img.save(output, **save_kwargs)
+            new_size = output.stat().st_size
+        if convert_img is not None:
+            convert_img.close()
 
         return {
             "path": str(output),
@@ -266,49 +277,55 @@ class ImageService:
         if output.exists() and not overwrite:
             raise CommandError(f"Output exists: {output}. Use --overwrite to replace.")
 
-        img: PILImage.Image = Image.open(path)
-        original_width = img.width
-        original_height = img.height
+        with Image.open(path) as img:
+            original_width = img.width
+            original_height = img.height
 
-        if percentage is not None:
-            new_width = int(original_width * percentage / 100)
-            new_height = int(original_height * percentage / 100)
-        elif width is not None and height is not None:
-            new_width = width
-            new_height = height
-        elif width is not None:
-            ratio = width / original_width
-            new_width = width
-            new_height = int(original_height * ratio)
-        elif height is not None:
-            ratio = height / original_height
-            new_height = height
-            new_width = int(original_width * ratio)
-        elif max_width is not None or max_height is not None:
-            mw = max_width or original_width
-            mh = max_height or original_height
-            ratio = min(mw / original_width, mh / original_height)
-            new_width = int(original_width * ratio)
-            new_height = int(original_height * ratio)
-        else:
-            raise CommandError(
-                "Specify dimensions (--width/--height/--percentage/--max-width/--max-height)."
-            )
+            if percentage is not None:
+                new_width = int(original_width * percentage / 100)
+                new_height = int(original_height * percentage / 100)
+            elif width is not None and height is not None:
+                new_width = width
+                new_height = height
+            elif width is not None:
+                ratio = width / original_width
+                new_width = width
+                new_height = int(original_height * ratio)
+            elif height is not None:
+                ratio = height / original_height
+                new_height = height
+                new_width = int(original_width * ratio)
+            elif max_width is not None or max_height is not None:
+                mw = max_width or original_width
+                mh = max_height or original_height
+                ratio = min(mw / original_width, mh / original_height)
+                new_width = int(original_width * ratio)
+                new_height = int(original_height * ratio)
+            else:
+                raise CommandError(
+                    "Specify dimensions (--width/--height/--percentage/--max-width/--max-height)."
+                )
 
-        resample = getattr(Image, "LANCZOS", getattr(Image, "Resampling", None)) or 3
-        resized = img.resize((new_width, new_height), resample)
+            resample = getattr(Image, "LANCZOS", getattr(Image, "Resampling", None)) or 3
+            resized = img.resize((new_width, new_height), resample)
 
-        save_kwargs: dict[str, Any] = {"optimize": True}
-        ext = output.suffix.lower()
-        if ext in (".jpg", ".jpeg"):
-            save_kwargs["quality"] = 90
-            if resized.mode in ("RGBA", "P"):
-                resized = resized.convert("RGB")
+            save_kwargs: dict[str, Any] = {"optimize": True}
+            ext = output.suffix.lower()
+            if ext in (".jpg", ".jpeg"):
+                save_kwargs["quality"] = 90
 
-        resized.save(output, **save_kwargs)
-        new_size = output.stat().st_size
-        resized.close()
-        img.close()
+            convert_resized: PILImage.Image | None = None
+            if resized.mode in ("RGBA", "P") and ext in (".jpg", ".jpeg"):
+                convert_resized = resized.convert("RGB")
+                save_img = convert_resized
+            else:
+                save_img = resized
+
+            save_img.save(output, **save_kwargs)
+            new_size = output.stat().st_size
+            resized.close()
+        if convert_resized is not None:
+            convert_resized.close()
 
         return {
             "path": str(output),

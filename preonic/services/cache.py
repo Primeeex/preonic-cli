@@ -8,10 +8,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from preonic.log import get_logger
+from preonic.utils.formatting import format_bytes
 from preonic.utils.paths import get_cache_dir
-
-if __name__ != "__main__":
-    from preonic.utils.formatting import format_bytes
 
 __all__ = [
     "CacheService",

@@ -91,8 +91,6 @@ class EncryptionService:
         f = EncryptionService._get_fernet(key)
 
         decrypted_path = file_path.with_suffix("")
-        if file_path.suffix == ".encrypted":
-            decrypted_path = file_path.with_suffix("")
 
         try:
             data = file_path.read_bytes()

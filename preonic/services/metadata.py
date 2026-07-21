@@ -32,7 +32,7 @@ class MetadataService:
         try:
             meta = importlib.metadata.metadata(APP_NAME)
             return str(meta.get("License", "MIT"))
-        except Exception:
+        except (importlib.metadata.PackageNotFoundError, TypeError):
             return "MIT"
 
     @staticmethod
@@ -40,7 +40,7 @@ class MetadataService:
         try:
             meta = importlib.metadata.metadata(APP_NAME)
             return str(meta.get("Author", "Preonic Contributors"))
-        except Exception:
+        except (importlib.metadata.PackageNotFoundError, TypeError):
             return "Preonic Contributors"
 
     @staticmethod
@@ -53,7 +53,7 @@ class MetadataService:
                 val = meta.get(key)
                 if val:
                     urls[key] = val
-        except Exception:
+        except (importlib.metadata.PackageNotFoundError, TypeError):
             pass
         urls.setdefault("Repository", "https://github.com/preonic/preonic-cli")
         urls.setdefault("Documentation", "https://github.com/preonic/preonic-cli#readme")

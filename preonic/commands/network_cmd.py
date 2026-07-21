@@ -108,7 +108,7 @@ def dns(
         return
 
     if not records:
-        print_info(f"No {type} records found for {hostname}")
+        print_info(f"No {record_type} records found for {hostname}")
         return
 
     from rich.table import Table

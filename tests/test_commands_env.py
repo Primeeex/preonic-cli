@@ -29,11 +29,10 @@ class TestEnvDiff:
     def test_compare_snapshot(self, runner: CliRunner, tmp_path: Path) -> None:
         snap = tmp_path / "snapshot.json"
         snap.write_text(json.dumps({"TEST_VAR": "old_value"}), encoding="utf-8")
-        import os
-
-        os.environ["TEST_VAR"] = "new_value"
         app = create_app()
-        result = runner.invoke(app, ["env", "diff", "--snapshot", str(snap)])
+        result = runner.invoke(
+            app, ["env", "diff", "--snapshot", str(snap)], env={"TEST_VAR": "new_value"}
+        )
         assert result.exit_code == 0
 
     def test_save_snapshot_json(self, runner: CliRunner, tmp_path: Path) -> None:
