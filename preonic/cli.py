@@ -36,7 +36,6 @@ def create_app() -> typer.Typer:
         name=APP_NAME,
         help="A modern command-line toolkit for everyday tasks.",
         rich_markup_mode="rich",
-        add_completion=False,
         invoke_without_command=True,
         epilog="[dim]Run 'preonic <command> --help' for more information on a command.[/]",
     )

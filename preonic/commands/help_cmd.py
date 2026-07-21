@@ -33,6 +33,14 @@ def _main(
     _show_command_help(command, obj)
 
 
+def _did_you_mean(unknown: str, candidates: list[str]) -> str | None:
+    """Find the closest matching command name."""
+    import difflib
+
+    matches = difflib.get_close_matches(unknown, candidates, n=1, cutoff=0.4)
+    return matches[0] if matches else None
+
+
 def _get_commands() -> dict[str, str]:
     from preonic.commands import get_registry
 
@@ -76,7 +84,11 @@ def _show_command_help(name: str, obj: AppContext) -> None:
     desc = commands.get(name)
     if desc is None:
         print_error(f"Unknown command: {name}")
-        console.print("Run [cyan]'preonic help'[/] to see available commands.")
+        suggestion = _did_you_mean(name, list(commands))
+        if suggestion:
+            console.print(f"[yellow]Did you mean[/] [bold cyan]{suggestion}[/]?")
+        else:
+            console.print("Run [cyan]'preonic help'[/] to see available commands.")
         raise typer.Exit(code=1)
 
     from rich.panel import Panel

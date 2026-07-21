@@ -64,3 +64,15 @@ class TestNetworkCommand:
         app = create_app()
         result = runner.invoke(app, ["--json", "network", "interfaces"])
         assert result.exit_code == 0
+
+    def test_latency_help(self, runner: CliRunner) -> None:
+        app = create_app()
+        result = runner.invoke(app, ["network", "latency", "--help"])
+        assert result.exit_code == 0
+
+    def test_latency_localhost(self, runner: CliRunner) -> None:
+        app = create_app()
+        result = runner.invoke(
+            app, ["network", "latency", "localhost", "--count", "1", "--timeout", "2"]
+        )
+        assert result.exit_code in (0, 1)

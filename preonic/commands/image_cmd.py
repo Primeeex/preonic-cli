@@ -42,12 +42,28 @@ def compress(
     overwrite: Annotated[
         bool, typer.Option("--overwrite", help="Overwrite existing output.")
     ] = False,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Show what would be done without actually doing it.")
+    ] = False,
+    force: Annotated[
+        bool,
+        typer.Option("--force", "-f", help="Force overwrite without confirmation."),
+    ] = False,
 ) -> None:
     """Compress an image file."""
     from preonic.services.image_service import ImageService
 
     obj = get_context(ctx)
     path = Path(file)
+
+    if dry_run:
+        if obj.json_mode:
+            console.print(
+                json.dumps({"dry_run": True, "file": str(path), "quality": quality}, indent=2)
+            )
+        else:
+            print_info(f"[DRY RUN] Would compress {path} (quality={quality})")
+        return
 
     try:
         result = ImageService.compress(
@@ -56,7 +72,7 @@ def compress(
             quality=quality,
             max_width=max_width,
             max_height=max_height,
-            overwrite=overwrite,
+            overwrite=overwrite or force,
         )
     except (CommandError, FileNotFoundError) as exc:
         print_error(str(exc))
@@ -83,15 +99,29 @@ def convert(
     overwrite: Annotated[
         bool, typer.Option("--overwrite", help="Overwrite existing output.")
     ] = False,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Show what would be done without actually doing it.")
+    ] = False,
+    force: Annotated[
+        bool,
+        typer.Option("--force", "-f", help="Force overwrite without confirmation."),
+    ] = False,
 ) -> None:
     """Convert an image to a different format."""
     from preonic.services.image_service import ImageService
 
     obj = get_context(ctx)
 
+    if dry_run:
+        if obj.json_mode:
+            console.print(json.dumps({"dry_run": True, "file": file, "output": output}, indent=2))
+        else:
+            print_info(f"[DRY RUN] Would convert {file} to {output}")
+        return
+
     try:
         result = ImageService.convert(
-            Path(file), Path(output), quality=quality, overwrite=overwrite
+            Path(file), Path(output), quality=quality, overwrite=overwrite or force
         )
     except (CommandError, FileNotFoundError) as exc:
         print_error(str(exc))
@@ -208,12 +238,35 @@ def batch(
     recursive: Annotated[
         bool, typer.Option("--recursive", "-r", help="Process directories recursively.")
     ] = False,
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Show what would be done without actually doing it.")
+    ] = False,
+    force: Annotated[
+        bool,
+        typer.Option("--force", "-f", help="Force overwrite without confirmation."),
+    ] = False,
 ) -> None:
     """Batch process multiple images."""
     from preonic.services.image_service import ImageService
 
     obj = get_context(ctx)
     paths = [Path(f) for f in files]
+
+    if dry_run:
+        if obj.json_mode:
+            console.print(
+                json.dumps(
+                    {
+                        "dry_run": True,
+                        "files": files,
+                        "output_dir": str(output_dir) if output_dir else None,
+                    },
+                    indent=2,
+                )
+            )
+        else:
+            print_info(f"[DRY RUN] Would process {len(paths)} file(s)")
+        return
 
     results = ImageService.batch(
         paths,
@@ -222,7 +275,7 @@ def batch(
         max_width=max_width,
         max_height=max_height,
         convert_to=convert_to,
-        overwrite=overwrite,
+        overwrite=overwrite or force,
         preserve_metadata=preserve_metadata,
         recursive=recursive,
     )

@@ -1,4 +1,4 @@
-"""UUID generation commands — v1, v4, v5, bulk."""
+"""UUID generation commands — v1, v4, v5, bulk, validate."""
 
 from __future__ import annotations
 
@@ -9,11 +9,11 @@ from typing import Annotated
 import typer
 
 from preonic.core.context import get_context
-from preonic.formatters.output import console, print_error, print_info
+from preonic.formatters.output import console, print_error, print_info, print_success
 
 app = typer.Typer(
     name="uuid",
-    help="Generate UUIDs (v1, v4, v5) and bulk UUIDs.",
+    help="Generate UUIDs (v1, v4, v5), bulk UUIDs, and validate.",
     no_args_is_help=True,
     callback=lambda: None,
 )
@@ -170,3 +170,48 @@ def bulk(
 
     console.print(table)
     print_info(f"Generated {count} UUID v{version}(s)")
+
+
+@app.command()
+def validate(
+    ctx: typer.Context,
+    value: Annotated[str, typer.Argument(help="UUID string to validate.")],
+) -> None:
+    """Validate whether a string is a valid UUID."""
+    obj = get_context(ctx)
+
+    try:
+        parsed = uuid.UUID(value)
+        valid = True
+        version = parsed.version
+        variant = str(parsed.variant)
+    except ValueError:
+        valid = False
+        version = None
+        variant = None
+
+    data = {
+        "input": value,
+        "valid": valid,
+        "version": version,
+        "variant": variant,
+    }
+
+    if obj.json_mode:
+        console.print(json.dumps(data, indent=2))
+        return
+
+    if valid:
+        print_success(f"Valid UUID: {parsed}")
+        from rich.table import Table
+
+        table = Table(show_header=False, box=None, padding=(0, 2))
+        table.add_column("Property", style="bold cyan")
+        table.add_column("Value")
+        table.add_row("UUID", str(parsed))
+        table.add_row("Version", str(version))
+        table.add_row("Variant", variant)
+        console.print(table)
+    else:
+        print_error(f"Invalid UUID: {value}")
+        raise typer.Exit(code=1)

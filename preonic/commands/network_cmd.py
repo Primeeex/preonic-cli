@@ -1,8 +1,9 @@
-"""Network commands — ping, dns, ip, ports, discover, interfaces."""
+"""Network commands — ping, dns, ip, ports, discover, interfaces, latency."""
 
 from __future__ import annotations
 
 import json
+import statistics
 from typing import Annotated
 
 import typer
@@ -263,4 +264,92 @@ def interfaces(ctx: typer.Context) -> None:
             mtu,
         )
 
+    console.print(table)
+
+
+@app.command()
+def latency(
+    ctx: typer.Context,
+    host: Annotated[str, typer.Argument(help="Hostname or IP address to measure.")],
+    count: Annotated[int, typer.Option("--count", "-c", help="Number of probes.")] = 4,
+    timeout: Annotated[
+        int, typer.Option("--timeout", "-t", help="Timeout per probe (seconds).")
+    ] = 5,
+) -> None:
+    """Measure network latency to a host."""
+    import socket
+    import time
+
+    obj = get_context(ctx)
+
+    times_ms: list[float] = []
+
+    try:
+        for _ in range(count):
+            start = time.monotonic()
+            try:
+                sock = socket.create_connection((host, 443), timeout=timeout)
+                sock.close()
+            except (TimeoutError, OSError):
+                try:
+                    sock = socket.create_connection((host, 80), timeout=timeout)
+                    sock.close()
+                except (TimeoutError, OSError):
+                    times_ms.append(float("inf"))
+                    continue
+            elapsed = (time.monotonic() - start) * 1000
+            times_ms.append(elapsed)
+    except KeyboardInterrupt:
+        print_error("Interrupted")
+        raise typer.Exit(code=1) from None
+
+    reachable = [t for t in times_ms if t != float("inf")]
+    lost = count - len(reachable)
+
+    if not reachable:
+        data = {
+            "host": host,
+            "probes_sent": count,
+            "probes_received": 0,
+            "packet_loss": 100.0,
+        }
+        if obj.json_mode:
+            console.print(json.dumps(data, indent=2))
+        else:
+            print_error(f"Host {host} is unreachable ({count}/{count} probes lost)")
+        raise typer.Exit(code=1)
+
+    min_ms = min(reachable)
+    max_ms = max(reachable)
+    avg_ms = statistics.mean(reachable)
+    jitter = statistics.stdev(reachable) if len(reachable) > 1 else 0.0
+
+    data = {
+        "host": host,
+        "probes_sent": count,
+        "probes_received": len(reachable),
+        "packet_loss": round((lost / count) * 100, 1),
+        "min_ms": round(min_ms, 2),
+        "max_ms": round(max_ms, 2),
+        "avg_ms": round(avg_ms, 2),
+        "jitter_ms": round(jitter, 2),
+    }
+
+    if obj.json_mode:
+        console.print(json.dumps(data, indent=2))
+        return
+
+    from rich.table import Table
+
+    print_success(f"Latency to {host}:")
+    table = Table(show_header=False, box=None, padding=(0, 2))
+    table.add_column("Metric", style="bold cyan")
+    table.add_column("Value")
+    table.add_row("Min", f"{min_ms:.2f} ms")
+    table.add_row("Max", f"{max_ms:.2f} ms")
+    table.add_row("Avg", f"{avg_ms:.2f} ms")
+    table.add_row("Jitter", f"{jitter:.2f} ms")
+    table.add_row("Probes", f"{len(reachable)}/{count} received")
+    if lost:
+        table.add_row("Loss", f"{(lost / count) * 100:.1f}%")
     console.print(table)

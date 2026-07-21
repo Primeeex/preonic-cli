@@ -6,13 +6,14 @@ import json
 import os
 import platform
 import shutil
+import stat
 import sys
 from typing import Annotated
 
 import typer
 
 from preonic.core.context import get_context
-from preonic.formatters.output import console
+from preonic.formatters.output import console, print_info, print_success
 from preonic.models.diagnostics import DiagnosticCheck, DiagnosticSeverity, DiagnosticStatus
 
 app = typer.Typer(
@@ -365,3 +366,130 @@ def doctor(
             if result.has_failures:
                 console.print("[bold red]Some checks failed. Review the output above.[/]")
                 raise typer.Exit(code=1)
+
+
+@app.command()
+def repair(
+    ctx: typer.Context,
+    all_fixes: Annotated[bool, typer.Option("--all", help="Run all repair fixes.")] = False,
+    cache: Annotated[bool, typer.Option("--cache", help="Clear cache directory.")] = False,
+    config: Annotated[bool, typer.Option("--config", help="Fix config file permissions.")] = False,
+    plugins: Annotated[
+        bool, typer.Option("--plugins", help="Validate and fix plugin registrations.")
+    ] = False,
+) -> None:
+    """Attempt safe automatic fixes for common issues."""
+
+    from preonic.utils.paths import get_cache_dir, get_config_dir, get_data_dir
+
+    obj = get_context(ctx)
+
+    do_all = all_fixes or (not cache and not config and not plugins)
+    fixed: list[str] = []
+    failed: list[str] = []
+
+    # --- Fix cache directory ---
+    if do_all or cache:
+        try:
+            cache_dir = get_cache_dir()
+            if not cache_dir.exists():
+                cache_dir.mkdir(parents=True, exist_ok=True)
+                fixed.append("Created missing cache directory")
+            else:
+                count = 0
+                for entry in list(cache_dir.iterdir()):
+                    try:
+                        if entry.is_dir():
+                            shutil.rmtree(entry)
+                        else:
+                            entry.unlink()
+                        count += 1
+                    except OSError:
+                        pass
+                fixed.append(f"Cleared cache ({count} items removed)")
+        except Exception as exc:
+            failed.append(f"Cache repair failed: {exc}")
+
+    # --- Fix config permissions ---
+    if do_all or config:
+        try:
+            config_dir = get_config_dir()
+            if not config_dir.exists():
+                config_dir.mkdir(parents=True, exist_ok=True)
+                fixed.append("Created missing config directory")
+            else:
+                for entry in config_dir.rglob("*"):
+                    if entry.is_file():
+                        current = stat.S_IMODE(entry.stat().st_mode)
+                        desired = current | stat.S_IRUSR | stat.S_IWUSR
+                        if current != desired:
+                            entry.chmod(desired)
+                            fixed.append(f"Fixed permissions: {entry.name}")
+        except Exception as exc:
+            failed.append(f"Config repair failed: {exc}")
+
+    # --- Fix plugin registrations ---
+    if do_all or plugins:
+        try:
+            data_dir = get_data_dir()
+            plugin_dir = data_dir / "plugins"
+            if not plugin_dir.exists():
+                plugin_dir.mkdir(parents=True, exist_ok=True)
+                fixed.append("Created missing plugins directory")
+            else:
+                valid_plugins: list[str] = []
+                for item in plugin_dir.iterdir():
+                    if item.is_dir() and not item.name.startswith("_"):
+                        valid_plugins.append(item.name)
+                    elif item.suffix == ".py" and not item.name.startswith("_"):
+                        valid_plugins.append(item.stem)
+                fixed.append(f"Validated {len(valid_plugins)} plugin(s)")
+        except Exception as exc:
+            failed.append(f"Plugin repair failed: {exc}")
+
+    # --- Recreate missing essential directories ---
+    if do_all:
+        try:
+            for dir_fn, label in [
+                (get_cache_dir, "cache"),
+                (get_config_dir, "config"),
+                (get_data_dir, "data"),
+            ]:
+                d = dir_fn()
+                if not d.exists():
+                    d.mkdir(parents=True, exist_ok=True)
+                    fixed.append(f"Created missing {label} directory: {d}")
+        except Exception as exc:
+            failed.append(f"Directory repair failed: {exc}")
+
+    if obj.json_mode:
+        console.print(
+            json.dumps(
+                {
+                    "fixed": fixed,
+                    "failed": failed,
+                    "fixed_count": len(fixed),
+                    "failed_count": len(failed),
+                },
+                indent=2,
+            )
+        )
+        return
+
+    if fixed:
+        console.print("[bold green]Fixed:[/]")
+        for msg in fixed:
+            console.print(f"  [green]+ {msg}[/]")
+
+    if failed:
+        console.print("[bold red]Failed:[/]")
+        for msg in failed:
+            console.print(f"  [red]- {msg}[/]")
+
+    if not fixed and not failed:
+        print_info("Nothing to repair.")
+
+    if failed:
+        raise typer.Exit(code=1)
+    else:
+        print_success(f"Repaired {len(fixed)} issue(s)")

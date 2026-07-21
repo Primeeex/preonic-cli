@@ -98,3 +98,54 @@ class TestJsonQuery:
         result = runner.invoke(app, ["json", "query", "a.b"], input='{"a": {"b": 42}}')
         assert result.exit_code == 0
         assert "42" in result.output
+
+
+class TestJsonMerge:
+    def test_merge_two_dicts(self, runner: CliRunner, tmp_path: str) -> None:
+        a = tmp_path / "a.json"
+        b = tmp_path / "b.json"
+        a.write_text('{"a": 1}')
+        b.write_text('{"b": 2}')
+        app = create_app()
+        result = runner.invoke(app, ["json", "merge", str(a), str(b)])
+        assert result.exit_code == 0
+        assert '"a"' in result.output
+        assert '"b"' in result.output
+
+    def test_merge_with_overwrite(self, runner: CliRunner, tmp_path: str) -> None:
+        a = tmp_path / "a.json"
+        b = tmp_path / "b.json"
+        a.write_text('{"a": 1}')
+        b.write_text('{"a": 2, "b": 3}')
+        app = create_app()
+        result = runner.invoke(app, ["json", "merge", str(a), str(b)])
+        assert result.exit_code == 0
+        assert '"a"' in result.output
+        assert '"b"' in result.output
+
+    def test_merge_nested(self, runner: CliRunner, tmp_path: str) -> None:
+        a = tmp_path / "a.json"
+        b = tmp_path / "b.json"
+        a.write_text('{"nested": {"a": 1}}')
+        b.write_text('{"nested": {"b": 2}}')
+        app = create_app()
+        result = runner.invoke(app, ["json", "merge", str(a), str(b)])
+        assert result.exit_code == 0
+
+    def test_merge_invalid_file(self, runner: CliRunner, tmp_path: str) -> None:
+        a = tmp_path / "a.json"
+        a.write_text("invalid json")
+        app = create_app()
+        result = runner.invoke(app, ["json", "merge", str(a)])
+        assert result.exit_code != 0
+
+    def test_merge_output_file(self, runner: CliRunner, tmp_path: str) -> None:
+        a = tmp_path / "a.json"
+        b = tmp_path / "b.json"
+        out = tmp_path / "out.json"
+        a.write_text('{"a": 1}')
+        b.write_text('{"b": 2}')
+        app = create_app()
+        result = runner.invoke(app, ["json", "merge", str(a), str(b), "--output", str(out)])
+        assert result.exit_code == 0
+        assert out.is_file()

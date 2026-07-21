@@ -92,3 +92,14 @@ class TestSystemCommand:
         result = runner.invoke(app, ["--json", "system", "monitor"])
         assert result.exit_code == 0
         assert '"cpu_percent"' in result.output
+
+    def test_uptime(self, runner: CliRunner) -> None:
+        app = create_app()
+        result = runner.invoke(app, ["system", "uptime"])
+        assert result.exit_code == 0
+        assert "Uptime" in result.output or "uptime" in result.output
+
+    def test_uptime_json(self, runner: CliRunner) -> None:
+        app = create_app()
+        result = runner.invoke(app, ["--json", "system", "uptime"])
+        assert result.exit_code == 0

@@ -121,3 +121,106 @@ def verify(
         for issue in issues:
             console.print(f"  [red]{issue['path']}[/] — {issue['issue']}")
         raise typer.Exit(code=1)
+
+
+@app.command()
+def clean(
+    ctx: typer.Context,
+    expired: Annotated[
+        bool, typer.Option("--expired", help="Only delete entries older than 7 days.")
+    ] = False,
+    all_cache: Annotated[
+        bool, typer.Option("--all", help="Delete entire cache directory contents.")
+    ] = False,
+) -> None:
+    """Clean cache entries selectively or entirely."""
+    import time
+
+    from preonic.utils.paths import get_cache_dir
+
+    obj = get_context(ctx)
+    cache_dir = get_cache_dir()
+
+    if not cache_dir.exists():
+        if obj.json_mode:
+            console.print(json.dumps({"deleted_count": 0, "deleted_size": 0}, indent=2))
+        else:
+            print_info("Cache directory does not exist — nothing to clean.")
+        return
+
+    if all_cache:
+        total_size = 0
+        count = 0
+        for entry in list(cache_dir.iterdir()):
+            try:
+                if entry.is_dir():
+                    for f in entry.rglob("*"):
+                        if f.is_file():
+                            total_size += f.stat().st_size
+                    import shutil
+
+                    shutil.rmtree(entry)
+                else:
+                    total_size += entry.stat().st_size
+                    entry.unlink()
+                count += 1
+            except OSError:
+                pass
+
+        if obj.json_mode:
+            console.print(
+                json.dumps(
+                    {
+                        "deleted_count": count,
+                        "deleted_size": total_size,
+                        "deleted_size_human": format_bytes(total_size),
+                    },
+                    indent=2,
+                )
+            )
+        else:
+            print_success(f"Cleaned {count} item(s) ({format_bytes(total_size)})")
+        return
+
+    if expired:
+        threshold = time.time() - (7 * 86400)
+        total_size = 0
+        count = 0
+        for entry in cache_dir.rglob("*"):
+            if entry.is_file():
+                try:
+                    if entry.stat().st_mtime < threshold:
+                        total_size += entry.stat().st_size
+                        entry.unlink()
+                        count += 1
+                except OSError:
+                    pass
+
+        # Remove empty directories
+        for entry in reversed(list(cache_dir.rglob("*"))):
+            if entry.is_dir():
+                try:
+                    if not any(entry.iterdir()):
+                        entry.rmdir()
+                except OSError:
+                    pass
+
+        if obj.json_mode:
+            console.print(
+                json.dumps(
+                    {
+                        "deleted_count": count,
+                        "deleted_size": total_size,
+                        "deleted_size_human": format_bytes(total_size),
+                    },
+                    indent=2,
+                )
+            )
+        else:
+            if count:
+                print_success(f"Cleaned {count} expired item(s) ({format_bytes(total_size)})")
+            else:
+                print_info("No expired cache entries found.")
+        return
+
+    print_info("Specify --expired or --all to clean cache.")

@@ -1,4 +1,4 @@
-"""System commands — info, monitor, resources, hardware, processes, environment."""
+"""System commands — info, monitor, resources, hardware, processes, environment, uptime."""
 
 from __future__ import annotations
 
@@ -355,4 +355,59 @@ def environment(ctx: typer.Context) -> None:
     for key, val in env.items():
         table.add_row(key, val)
 
+    console.print(table)
+
+
+@app.command()
+def uptime(ctx: typer.Context) -> None:
+    """Show system uptime since last boot."""
+    import time
+
+    obj = get_context(ctx)
+
+    boot_time: float | None = None
+
+    try:
+        import psutil
+
+        boot_time = psutil.boot_time()
+    except (ImportError, AttributeError, OSError):
+        pass
+
+    if boot_time is None:
+        try:
+            with open("/proc/uptime") as f:
+                uptime_seconds = float(f.read().split()[0])
+            boot_time = time.time() - uptime_seconds
+        except (OSError, ValueError, IndexError):
+            pass
+
+    if boot_time is None:
+        print_error("Unable to determine system uptime")
+        raise typer.Exit(code=1)
+
+    uptime_secs = time.time() - boot_time
+    days = int(uptime_secs // 86400)
+    hours = int((uptime_secs % 86400) // 3600)
+    minutes = int((uptime_secs % 3600) // 60)
+
+    readable = f"{days}d {hours}h {minutes}m"
+
+    data = {
+        "uptime_seconds": round(uptime_secs),
+        "boot_time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(boot_time)),
+        "readable": readable,
+    }
+
+    if obj.json_mode:
+        console.print(json.dumps(data, indent=2))
+        return
+
+    from rich.table import Table
+
+    table = Table(show_header=False, box=None, padding=(0, 2))
+    table.add_column("Property", style="bold cyan")
+    table.add_column("Value")
+    table.add_row("Uptime", readable)
+    table.add_row("Boot Time", str(data["boot_time"]))
     console.print(table)

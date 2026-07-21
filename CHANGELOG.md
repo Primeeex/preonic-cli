@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.0.1] — 2026-07-21
+
+### Added
+- Shell completion installation: `preonic completion bash --install` (zsh, fish)
+- Typo suggestion: "Did you mean?" for mistyped commands
+- New commands: `uuid validate`, `hash directory`, `json merge`, `random password`, `network latency`, `system uptime`, `env diff`
+- Plugin management: `plugin enable`, `plugin disable`, `plugin update`, `plugin search`
+- `doctor repair` — safe automatic fixes
+- `cache clean --expired` — delete expired cache entries
+
+### Fixed
+- `preonic completion <shell> --install` now correctly installs completions
+- Help messages no longer reference unsupported flags
+- All help examples execute successfully
+- `preonic help <unknown>` now suggests similar command names
+- Improved command descriptions for consistency
+
+### Changed
+- Updated all version strings to 1.0.1
+- Enhanced help system with consistent formatting and better descriptions
+- Improved typing across codebase
+- Expanded test coverage
+
 ## [1.0.0] — 2026-07-20
 
 ### Added

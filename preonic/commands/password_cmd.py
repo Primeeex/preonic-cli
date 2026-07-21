@@ -54,21 +54,7 @@ def generate(
         bool, typer.Option("--copy", "-c", help="Copy first password to clipboard.")
     ] = False,
 ) -> None:
-    """Generate secure random passwords.
-
-    Shell quoting for special characters:
-      Use quotes when analyzing passwords with shell metacharacters:
-
-      \b
-      preonic password strength 'P@$$w0rd!<>'
-      preonic password strength "MyP@ss&Tokens"
-      preonic password entropy 'p@ss(word)'
-      preonic password check 'P@$$w0rd|backup'
-
-    Shell metacharacters like () <> | & $ * must be quoted
-    in POSIX shells because the shell interprets them before
-    PREONICCLI receives the arguments.
-    """
+    """Generate secure random passwords."""
     from preonic.services.password import PasswordService
 
     obj = get_context(ctx)

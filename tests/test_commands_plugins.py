@@ -106,3 +106,42 @@ class TestPluginsCommand:
         result = runner.invoke(app, ["plugins"])
         assert result.exit_code == 0
         assert "preonic plugins --help" in result.output
+
+    def test_enable(self, runner: CliRunner, tmp_path: Path) -> None:
+        PluginService.set_plugin_dir(tmp_path)
+        (tmp_path / "testplug.py").write_text("x = 1", encoding="utf-8")
+        app = create_app()
+        result = runner.invoke(app, ["plugins", "enable", "testplug"])
+        assert result.exit_code == 0
+
+    def test_enable_not_found(self, runner: CliRunner, tmp_path: Path) -> None:
+        PluginService.set_plugin_dir(tmp_path)
+        app = create_app()
+        result = runner.invoke(app, ["plugins", "enable", "nonexistent"])
+        assert result.exit_code != 0
+
+    def test_disable(self, runner: CliRunner, tmp_path: Path) -> None:
+        PluginService.set_plugin_dir(tmp_path)
+        (tmp_path / "testplug.py").write_text("x = 1", encoding="utf-8")
+        app = create_app()
+        result = runner.invoke(app, ["plugins", "disable", "testplug"])
+        assert result.exit_code == 0
+
+    def test_disable_not_found(self, runner: CliRunner, tmp_path: Path) -> None:
+        PluginService.set_plugin_dir(tmp_path)
+        app = create_app()
+        result = runner.invoke(app, ["plugins", "disable", "nonexistent"])
+        assert result.exit_code != 0
+
+    def test_search(self, runner: CliRunner, tmp_path: Path) -> None:
+        PluginService.set_plugin_dir(tmp_path)
+        app = create_app()
+        result = runner.invoke(app, ["plugins", "search", "test"])
+        assert result.exit_code == 0
+
+    def test_update(self, runner: CliRunner, tmp_path: Path) -> None:
+        PluginService.set_plugin_dir(tmp_path)
+        (tmp_path / "testplug.py").write_text("x = 1", encoding="utf-8")
+        app = create_app()
+        result = runner.invoke(app, ["plugins", "update", "testplug"])
+        assert result.exit_code == 0

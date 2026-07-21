@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json as json_mod
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
@@ -203,3 +203,78 @@ def query(
         console.print(json_mod.dumps({"key": key, "value": value}, indent=2, default=str))
     else:
         console.print(f"[bold cyan]{key}:[/] {json_mod.dumps(value, indent=2, default=str)}")
+
+
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Recursively merge *override* into *base* (mutates base)."""
+    for key, value in override.items():
+        if key in base and isinstance(base[key], dict) and isinstance(value, dict):
+            _deep_merge(base[key], value)
+        elif key in base and isinstance(base[key], list) and isinstance(value, list):
+            base[key].extend(value)
+        else:
+            base[key] = value
+    return base
+
+
+@app.command()
+def merge(
+    ctx: typer.Context,
+    files: Annotated[list[str], typer.Argument(help="JSON files to merge (in order).")],
+    output: Annotated[str | None, typer.Option("--output", "-o", help="Output file path.")] = None,
+    overwrite: Annotated[
+        bool, typer.Option("--overwrite", help="Overwrite existing output file.")
+    ] = False,
+) -> None:
+    """Merge multiple JSON files (arrays concatenate, dicts deep-merge)."""
+    obj = get_context(ctx)
+
+    if len(files) < 2:
+        print_error("At least two files are required for merging.")
+        raise typer.Exit(code=1)
+
+    merged: object = None
+    for filepath in files:
+        p = Path(filepath)
+        if not p.is_file():
+            print_error(f"File not found: {filepath}")
+            raise typer.Exit(code=1)
+        try:
+            data = json_mod.loads(p.read_text(encoding="utf-8"))
+        except json_mod.JSONDecodeError as exc:
+            print_error(f"Invalid JSON in {filepath}: {exc}")
+            raise typer.Exit(code=1) from exc
+
+        if merged is None:
+            merged = data
+        elif isinstance(merged, dict) and isinstance(data, dict):
+            _deep_merge(merged, data)
+        elif isinstance(merged, list) and isinstance(data, list):
+            merged.extend(data)
+        else:
+            print_error(
+                f"Cannot merge incompatible types: {type(merged).__name__} + {type(data).__name__}"
+            )
+            raise typer.Exit(code=1)
+
+    result_str = json_mod.dumps(merged, indent=2, default=str)
+
+    if output:
+        out_path = Path(output)
+        if out_path.exists() and not overwrite:
+            print_error(f"Output file exists: {output}. Use --overwrite.")
+            raise typer.Exit(code=1)
+        try:
+            out_path.write_text(result_str + "\n", encoding="utf-8")
+        except OSError as exc:
+            print_error(f"Failed to write output: {exc}")
+            raise typer.Exit(code=1) from exc
+
+        if obj.json_mode:
+            console.print(
+                json_mod.dumps({"merged": True, "output": str(out_path.resolve())}, indent=2)
+            )
+        else:
+            print_success(f"Merged {len(files)} files -> {out_path}")
+    else:
+        console.print(result_str)

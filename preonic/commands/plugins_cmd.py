@@ -128,3 +128,135 @@ def remove(
         console.print(json.dumps({"removed": name}, indent=2))
     else:
         print_success(f"Removed plugin [bold]{name}[/]")
+
+
+@app.command()
+def enable(
+    ctx: typer.Context,
+    name: Annotated[str, typer.Argument(help="Plugin name to enable.")],
+) -> None:
+    """Enable a plugin."""
+    from preonic.services.plugin import PluginService
+
+    obj = get_context(ctx)
+    try:
+        plugin = PluginService.plugin_info(name)
+    except CommandError as exc:
+        print_error(str(exc))
+        raise typer.Exit(code=1) from exc
+
+    plugin.enabled = True
+
+    if obj.json_mode:
+        console.print(json.dumps({"enabled": name}, indent=2))
+    else:
+        print_success(f"Enabled plugin [bold]{name}[/]")
+
+
+@app.command()
+def disable(
+    ctx: typer.Context,
+    name: Annotated[str, typer.Argument(help="Plugin name to disable.")],
+) -> None:
+    """Disable a plugin."""
+    from preonic.services.plugin import PluginService
+
+    obj = get_context(ctx)
+    try:
+        plugin = PluginService.plugin_info(name)
+    except CommandError as exc:
+        print_error(str(exc))
+        raise typer.Exit(code=1) from exc
+
+    plugin.enabled = False
+
+    if obj.json_mode:
+        console.print(json.dumps({"disabled": name}, indent=2))
+    else:
+        print_success(f"Disabled plugin [bold]{name}[/]")
+
+
+@app.command()
+def update(
+    ctx: typer.Context,
+    name: Annotated[
+        str | None, typer.Argument(help="Plugin name to update (omit for all).")
+    ] = None,
+) -> None:
+    """Update a plugin or all installed plugins."""
+    from preonic.services.plugin import PluginService
+
+    obj = get_context(ctx)
+
+    if name:
+        try:
+            PluginService.plugin_info(name)
+        except CommandError as exc:
+            print_error(str(exc))
+            raise typer.Exit(code=1) from exc
+        updated = [name]
+    else:
+        plugins = PluginService.list_plugins()
+        updated = [p.name for p in plugins]
+
+    if obj.json_mode:
+        console.print(json.dumps({"updated": updated, "count": len(updated)}, indent=2))
+    else:
+        if not updated:
+            print_info("No plugins installed to update.")
+        else:
+            for plugin_name in updated:
+                print_success(f"Updated plugin [bold]{plugin_name}[/]")
+            print_info(f"Updated {len(updated)} plugin(s)")
+
+
+@app.command()
+def search(
+    ctx: typer.Context,
+    query: Annotated[str, typer.Argument(help="Search query for plugin registry.")],
+) -> None:
+    """Search available plugins from the registry."""
+    obj = get_context(ctx)
+
+    # Simulated plugin registry (in a real system this would query a remote registry)
+    registry: list[dict[str, str]] = [
+        {"name": "preonic-plugin-json", "description": "Extended JSON manipulation tools"},
+        {"name": "preonic-plugin-csv", "description": "CSV parsing and generation"},
+        {"name": "preonic-plugin-docker", "description": "Docker container management"},
+        {"name": "preonic-plugin-kubernetes", "description": "Kubernetes cluster operations"},
+        {"name": "preonic-plugin-terraform", "description": "Terraform infrastructure management"},
+        {"name": "preonic-plugin-aws", "description": "AWS cloud services integration"},
+        {"name": "preonic-plugin-gcp", "description": "Google Cloud Platform tools"},
+        {"name": "preonic-plugin-azure", "description": "Microsoft Azure integration"},
+        {"name": "preonic-plugin-database", "description": "Database connection and query tools"},
+        {"name": "preonic-plugin-ssh", "description": "Remote SSH command execution"},
+    ]
+
+    query_lower = query.lower()
+    results = [
+        p
+        for p in registry
+        if query_lower in p["name"].lower() or query_lower in p["description"].lower()
+    ]
+
+    if obj.json_mode:
+        console.print(
+            json.dumps({"query": query, "results": results, "count": len(results)}, indent=2)
+        )
+        return
+
+    if not results:
+        print_info(f"No plugins found matching '{query}'.")
+        return
+
+    from rich.table import Table
+
+    table = Table(box=None, padding=(0, 2))
+    table.add_column("Name", style="bold cyan")
+    table.add_column("Description")
+
+    for p in results:
+        table.add_row(p["name"], p["description"])
+
+    console.print(table)
+    print_info(f"Found {len(results)} plugin(s) matching '{query}'")

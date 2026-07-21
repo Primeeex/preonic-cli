@@ -1,4 +1,4 @@
-"""Random commands — random number, string, bytes, color."""
+"""Random commands — random number, string, bytes, color, password."""
 
 from __future__ import annotations
 
@@ -10,11 +10,11 @@ from typing import Annotated
 import typer
 
 from preonic.core.context import get_context
-from preonic.formatters.output import console
+from preonic.formatters.output import console, print_error, print_info
 
 app = typer.Typer(
     name="random",
-    help="Generate random numbers, strings, bytes, and colors.",
+    help="Generate random numbers, strings, bytes, colors, and passwords.",
     no_args_is_help=True,
     callback=lambda: None,
 )
@@ -220,3 +220,56 @@ def color(
         table.add_row(str(i), f"[{style}]{c}[/]" if style else c)
 
     console.print(table)
+
+
+@app.command()
+def password(
+    ctx: typer.Context,
+    length: Annotated[int, typer.Option("--length", "-l", help="Length of each password.")] = 16,
+    no_symbols: Annotated[bool, typer.Option("--no-symbols", help="Exclude symbols.")] = False,
+    no_numbers: Annotated[bool, typer.Option("--no-numbers", help="Exclude numbers.")] = False,
+    count: Annotated[
+        int, typer.Option("--count", "-n", help="Number of passwords to generate.")
+    ] = 1,
+) -> None:
+    """Generate secure random passwords (shortcut for password generation)."""
+    from preonic.services.password import PasswordService
+
+    obj = get_context(ctx)
+
+    try:
+        passwords = PasswordService.generate(
+            length=length,
+            numbers=not no_numbers,
+            symbols=not no_symbols,
+            count=count,
+        )
+    except Exception as exc:
+        print_error(f"Failed to generate passwords: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    if not passwords:
+        print_error("No passwords generated")
+        raise typer.Exit(code=1)
+
+    data = {
+        "passwords": [str(p) for p in passwords],
+        "length": length,
+        "count": count,
+    }
+
+    if obj.json_mode:
+        console.print(json.dumps(data, indent=2))
+        return
+
+    from rich.table import Table
+
+    table = Table(box=None, padding=(0, 2))
+    table.add_column("#", justify="right", style="dim")
+    table.add_column("Password", style="bold cyan")
+
+    for i, pwd in enumerate(passwords, 1):
+        table.add_row(str(i), str(pwd))
+
+    console.print(table)
+    print_info(f"Generated {count} password(s)")

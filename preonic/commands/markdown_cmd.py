@@ -10,7 +10,7 @@ import typer
 
 from preonic.core.context import get_context
 from preonic.exceptions import CommandError
-from preonic.formatters.output import console, print_error, print_success
+from preonic.formatters.output import console, print_error, print_info, print_success
 
 app = typer.Typer(
     invoke_without_command=True,
@@ -33,11 +33,18 @@ def convert(
     fmt: Annotated[
         str, typer.Option("--format", "-t", help="Output format: html, text, docx, pdf.")
     ] = "html",
+    dry_run: Annotated[
+        bool, typer.Option("--dry-run", help="Show what would be done without actually doing it.")
+    ] = False,
+    force: Annotated[
+        bool,
+        typer.Option("--force", help="Overwrite output without confirmation."),
+    ] = False,
 ) -> None:
     """Convert Markdown to another format."""
     from preonic.services.markdown_service import MarkdownService
 
-    get_context(ctx)
+    obj = get_context(ctx)
     input_text: str | None = None
 
     if not file:
@@ -48,6 +55,13 @@ def convert(
         else:
             print_error("Provide --file or pipe Markdown content.")
             raise typer.Exit(code=1)
+
+    if dry_run:
+        if obj.json_mode:
+            console.print(json.dumps({"dry_run": True, "file": file, "format": fmt}, indent=2))
+        else:
+            print_info(f"[DRY RUN] Would convert {file or 'stdin'} to {fmt}")
+        return
 
     try:
         if fmt == "html":
