@@ -79,10 +79,10 @@ def generate(
         raise typer.Exit(code=1)
 
     if obj.json_mode:
-        console.print(json.dumps({"passwords": [str(p) for p in passwords]}, indent=2))
+        typer.echo(json.dumps({"passwords": [str(p) for p in passwords]}, indent=2))
     else:
         for pwd in passwords:
-            console.print(f"  {pwd}", style="bold cyan")
+            console.print(f"  {pwd}", style="bold cyan", markup=False)
 
     if copy and passwords:
         if PasswordService.copy_to_clipboard(str(passwords[0])):

@@ -82,26 +82,48 @@ def zip_cmd(
     overwrite: Annotated[
         bool, typer.Option("--overwrite", help="Overwrite existing output file.")
     ] = False,
+    compress_level: Annotated[
+        int, typer.Option("--compress-level", "-l", help="Compression level 0-9 (0=store, 9=max).")
+    ] = 6,
     json_mode: Annotated[bool, typer.Option("--json", help="Output as JSON.")] = False,
     progress: Annotated[bool, typer.Option("--progress", help="Show progress indicator.")] = False,
 ) -> None:
     """Create a zip archive from files or directories."""
+    from rich.progress import BarColumn, Progress, SpinnerColumn, TaskProgressColumn, TextColumn
+
     from preonic.services.archive_service import ArchiveService
 
     obj = get_context(ctx)
     use_json = json_mode or obj.json_mode
 
-    def _on_entry(name: str) -> None:
-        if progress:
-            console.print(f"  [dim]+ {name}[/]")
-
     try:
-        result = ArchiveService.create_zip(
-            paths,
-            output,
-            overwrite=overwrite,
-            progress_callback=_on_entry if progress else None,
-        )
+        if progress:
+            with Progress(
+                SpinnerColumn(),
+                TextColumn("[progress.description]{task.description}"),
+                BarColumn(),
+                TaskProgressColumn(),
+                console=console,
+            ) as rich_progress:
+                task = rich_progress.add_task("Archiving...", total=None)
+
+                def _on_entry(name: str) -> None:
+                    rich_progress.update(task, advance=1, description=f"[cyan]+[/] {name}")
+
+                result = ArchiveService.create_zip(
+                    paths,
+                    output,
+                    overwrite=overwrite,
+                    compress_level=compress_level,
+                    progress_callback=_on_entry,
+                )
+        else:
+            result = ArchiveService.create_zip(
+                paths,
+                output,
+                overwrite=overwrite,
+                compress_level=compress_level,
+            )
     except Exception as exc:
         print_error(str(exc))
         raise typer.Exit(code=1) from None
@@ -122,6 +144,7 @@ def zip_cmd(
                 "Ratio",
                 f"{(1 - result['archive_size_bytes'] / max(result['total_size_bytes'], 1)) * 100:.1f}%",
             ),
+            ("Compress level", str(compress_level)),
         ],
     )
     print_success(f"Created {result['archive']}")
@@ -141,22 +164,49 @@ def unzip_cmd(
     progress: Annotated[bool, typer.Option("--progress", help="Show progress indicator.")] = False,
 ) -> None:
     """Extract a zip archive."""
+    from rich.progress import BarColumn, Progress, SpinnerColumn, TaskProgressColumn, TextColumn
+
     from preonic.services.archive_service import ArchiveService
 
     obj = get_context(ctx)
     use_json = json_mode or obj.json_mode
 
-    def _on_entry(name: str) -> None:
-        if progress:
-            console.print(f"  [dim]- {name}[/]")
+    # Warn about password-protected archives
+    try:
+        if ArchiveService.detect_password(archive):
+            console.print(
+                "[bold yellow]Warning:[/] This archive is password-protected. "
+                "Extraction may fail without a password."
+            )
+    except Exception:
+        pass
 
     try:
-        result = ArchiveService.extract_zip(
-            archive,
-            output_dir,
-            overwrite=overwrite,
-            progress_callback=_on_entry if progress else None,
-        )
+        if progress:
+            with Progress(
+                SpinnerColumn(),
+                TextColumn("[progress.description]{task.description}"),
+                BarColumn(),
+                TaskProgressColumn(),
+                console=console,
+            ) as rich_progress:
+                task = rich_progress.add_task("Extracting...", total=None)
+
+                def _on_entry(name: str) -> None:
+                    rich_progress.update(task, advance=1, description=f"[cyan]-[/] {name}")
+
+                result = ArchiveService.extract_zip(
+                    archive,
+                    output_dir,
+                    overwrite=overwrite,
+                    progress_callback=_on_entry,
+                )
+        else:
+            result = ArchiveService.extract_zip(
+                archive,
+                output_dir,
+                overwrite=overwrite,
+            )
     except Exception as exc:
         print_error(str(exc))
         raise typer.Exit(code=1) from None
@@ -196,6 +246,8 @@ def tar_cmd(
     progress: Annotated[bool, typer.Option("--progress", help="Show progress indicator.")] = False,
 ) -> None:
     """Create a tar archive with optional compression."""
+    from rich.progress import BarColumn, Progress, SpinnerColumn, TaskProgressColumn, TextColumn
+
     from preonic.services.archive_service import ArchiveService
 
     obj = get_context(ctx)
@@ -203,18 +255,34 @@ def tar_cmd(
 
     comp = "" if compression == "none" else compression
 
-    def _on_entry(name: str) -> None:
-        if progress:
-            console.print(f"  [dim]+ {name}[/]")
-
     try:
-        result = ArchiveService.create_tar(
-            paths,
-            output,
-            compression=comp,
-            overwrite=overwrite,
-            progress_callback=_on_entry if progress else None,
-        )
+        if progress:
+            with Progress(
+                SpinnerColumn(),
+                TextColumn("[progress.description]{task.description}"),
+                BarColumn(),
+                TaskProgressColumn(),
+                console=console,
+            ) as rich_progress:
+                task = rich_progress.add_task("Archiving...", total=None)
+
+                def _on_entry(name: str) -> None:
+                    rich_progress.update(task, advance=1, description=f"[cyan]+[/] {name}")
+
+                result = ArchiveService.create_tar(
+                    paths,
+                    output,
+                    compression=comp,
+                    overwrite=overwrite,
+                    progress_callback=_on_entry,
+                )
+        else:
+            result = ArchiveService.create_tar(
+                paths,
+                output,
+                compression=comp,
+                overwrite=overwrite,
+            )
     except Exception as exc:
         print_error(str(exc))
         raise typer.Exit(code=1) from None
@@ -252,21 +320,37 @@ def untar_cmd(
     progress: Annotated[bool, typer.Option("--progress", help="Show progress indicator.")] = False,
 ) -> None:
     """Extract a tar archive."""
+    from rich.progress import BarColumn, Progress, SpinnerColumn, TaskProgressColumn, TextColumn
+
     from preonic.services.archive_service import ArchiveService
 
     obj = get_context(ctx)
     use_json = json_mode or obj.json_mode
 
-    def _on_entry(name: str) -> None:
-        if progress:
-            console.print(f"  [dim]- {name}[/]")
-
     try:
-        result = ArchiveService.extract_tar(
-            archive,
-            output_dir,
-            progress_callback=_on_entry if progress else None,
-        )
+        if progress:
+            with Progress(
+                SpinnerColumn(),
+                TextColumn("[progress.description]{task.description}"),
+                BarColumn(),
+                TaskProgressColumn(),
+                console=console,
+            ) as rich_progress:
+                task = rich_progress.add_task("Extracting...", total=None)
+
+                def _on_entry(name: str) -> None:
+                    rich_progress.update(task, advance=1, description=f"[cyan]-[/] {name}")
+
+                result = ArchiveService.extract_tar(
+                    archive,
+                    output_dir,
+                    progress_callback=_on_entry,
+                )
+        else:
+            result = ArchiveService.extract_tar(
+                archive,
+                output_dir,
+            )
     except Exception as exc:
         print_error(str(exc))
         raise typer.Exit(code=1) from None
@@ -302,6 +386,16 @@ def list_cmd(
 
     obj = get_context(ctx)
     use_json = json_mode or obj.json_mode
+
+    # Warn about password-protected archives
+    try:
+        if ArchiveService.detect_password(archive):
+            console.print(
+                "[bold yellow]Warning:[/] This archive appears to be password-protected. "
+                "Some operations may require a password."
+            )
+    except Exception:
+        pass
 
     try:
         result = ArchiveService.list_archive(archive)

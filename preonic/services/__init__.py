@@ -5,6 +5,7 @@ from preonic.services.audit_service import AuditService
 from preonic.services.benchmark_service import BenchmarkService
 from preonic.services.cache import CacheService
 from preonic.services.configuration import ConfigurationService
+from preonic.services.database_service import DatabaseService
 from preonic.services.developer import DeveloperService
 from preonic.services.diagnostics import DiagnosticService
 from preonic.services.diff_service import DiffService
@@ -32,6 +33,7 @@ from preonic.services.hash_service import HashService
 from preonic.services.image_conversion_service import ImageConversionService
 from preonic.services.image_service import ImageService
 from preonic.services.json_service import JsonService
+from preonic.services.log_service import LogService
 from preonic.services.markdown_service import MarkdownService
 from preonic.services.math_service import MathService
 from preonic.services.metadata import MetadataService
@@ -41,6 +43,7 @@ from preonic.services.port_scanner_service import PortScannerService
 from preonic.services.process_service import ProcessService
 from preonic.services.qr_service import QRService
 from preonic.services.random_service import RandomService
+from preonic.services.scheduler_service import SchedulerService
 from preonic.services.security_service import SecurityService
 from preonic.services.system_service import SystemService
 from preonic.services.template_service import TemplateService
@@ -56,6 +59,7 @@ __all__ = [
     "CacheService",
     "ConfigurationService",
     "DNSService",
+    "DatabaseService",
     "DeveloperService",
     "DiagnosticService",
     "DiffService",
@@ -69,6 +73,7 @@ __all__ = [
     "ImageConversionService",
     "ImageService",
     "JsonService",
+    "LogService",
     "MarkdownService",
     "MathService",
     "MetadataService",
@@ -78,6 +83,7 @@ __all__ = [
     "ProcessService",
     "QRService",
     "RandomService",
+    "SchedulerService",
     "SecurityService",
     "SystemService",
     "TemplateService",

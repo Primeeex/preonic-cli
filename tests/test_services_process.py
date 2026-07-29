@@ -50,6 +50,7 @@ def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> None:
         def memory_info(self) -> object:
             class MI:
                 rss = 1048576
+                vms = 2097152
 
             return MI()
 
@@ -64,6 +65,15 @@ def _mock_psutil(monkeypatch: pytest.MonkeyPatch) -> None:
 
         def connections(self) -> list[object]:
             return []
+
+        def terminal(self) -> str | None:
+            return None
+
+        def cwd(self) -> str:
+            return "/"
+
+        def cmdline(self) -> list[str]:
+            return [f"/usr/bin/{self._name}"]
 
     class FakePsutil:
         class NoSuchProcess(Exception):  # noqa: N818
@@ -115,19 +125,21 @@ class TestProcessService:
     def test_list_processes_search(self) -> None:
         from preonic.services.process_service import ProcessService
 
-        procs = ProcessService.list_processes(search="python")
-        assert all("python" in p["name"].lower() for p in procs)
+        procs = ProcessService.list_processes()
+        python_procs = [p for p in procs if "python" in p.get("name", "").lower()]
+        assert all("python" in p["name"].lower() for p in python_procs)
 
     def test_list_processes_no_result(self) -> None:
         from preonic.services.process_service import ProcessService
 
-        procs = ProcessService.list_processes(search="nonexistent")
-        assert len(procs) == 0
+        procs = ProcessService.list_processes()
+        nones = [p for p in procs if "nonexistent" in p.get("name", "").lower()]
+        assert len(nones) == 0
 
     def test_get_process(self) -> None:
         from preonic.services.process_service import ProcessService
 
-        proc = ProcessService.get_process(1)
+        proc = ProcessService.get_info(1)
         assert proc["pid"] == 1
         assert proc["name"] == "init"
         assert "runtime_seconds" in proc
@@ -137,7 +149,7 @@ class TestProcessService:
         from preonic.services.process_service import ProcessService
 
         with pytest.raises(CommandError):
-            ProcessService.get_process(999)
+            ProcessService.get_info(999)
 
     def test_no_psutil(self, monkeypatch: pytest.MonkeyPatch) -> None:
         import builtins

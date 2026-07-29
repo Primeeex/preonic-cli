@@ -184,10 +184,12 @@ def diff(
 @app.command()
 def query(
     ctx: typer.Context,
-    key: Annotated[str, typer.Argument(help="Dot-notation key path.")],
+    key: Annotated[
+        str, typer.Argument(help="Dot-notation key path (supports [index] and [*] wildcards).")
+    ],
     file: Annotated[str | None, typer.Option("--file", "-f", help="JSON file.")] = None,
 ) -> None:
-    """Query a JSON value by key path."""
+    """Query a JSON value by key path with wildcard support."""
     from preonic.services.json_service import JsonService
 
     obj = get_context(ctx)
@@ -195,7 +197,7 @@ def query(
 
     try:
         value = JsonService.query(text, key)
-    except (json_mod.JSONDecodeError, KeyError) as exc:
+    except (json_mod.JSONDecodeError, KeyError, IndexError, TypeError) as exc:
         print_error(str(exc))
         raise typer.Exit(code=1) from exc
 
@@ -353,3 +355,63 @@ def unflatten(
         console.print(json_mod.dumps(result, indent=2, default=str))
     else:
         console.print(json_mod.dumps(result, indent=2, default=str))
+
+
+@app.command()
+def repair(
+    ctx: typer.Context,
+    file: Annotated[str | None, typer.Option("--file", "-f", help="JSON file to repair.")] = None,
+    write: Annotated[
+        bool, typer.Option("--write", "-w", help="Write repaired JSON back to the file.")
+    ] = False,
+) -> None:
+    """Attempt to repair malformed JSON (trailing commas, missing quotes, etc.)."""
+    import re
+
+    obj = get_context(ctx)
+    text = _read_input(ctx, file)
+
+    try:
+        json_mod.loads(text)
+        if obj.json_mode:
+            console.print(json_mod.dumps({"repaired": False, "valid": True}, indent=2))
+        else:
+            print_success("JSON is already valid.")
+        return
+    except json_mod.JSONDecodeError:
+        pass
+
+    repaired = text
+
+    repaired = re.sub(r",\s*([}\]])", r"\1", repaired)
+
+    repaired = re.sub(r"'([^']*?)'", r'"\1"', repaired)
+
+    repaired = re.sub(
+        r"(?<=[{,\n])\s*(\w+)\s*:",
+        r' "\1":',
+        repaired,
+    )
+
+    try:
+        parsed = json_mod.loads(repaired)
+    except json_mod.JSONDecodeError:
+        print_error("Unable to repair JSON automatically.")
+        raise typer.Exit(code=1) from None
+
+    result_str = json_mod.dumps(parsed, indent=2, ensure_ascii=False) + "\n"
+
+    if write and file:
+        out_path = Path(file)
+        out_path.write_text(result_str, encoding="utf-8")
+
+    if obj.json_mode:
+        console.print(
+            json_mod.dumps(
+                {"repaired": True, "valid": True, "output": result_str},
+                indent=2,
+            )
+        )
+    else:
+        print_success("Repaired JSON:")
+        console.print(result_str, end="")

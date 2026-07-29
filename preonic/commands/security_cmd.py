@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
-import json
+import hashlib
+import json as json_mod
+import re
+import string
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
 from preonic.core.context import get_context
 from preonic.exceptions import CommandError
-from preonic.formatters.output import console, print_error, print_info, print_success
+from preonic.formatters.output import console, print_error, print_info, print_success, print_warning
 
 app = typer.Typer(
     invoke_without_command=True,
@@ -42,7 +45,7 @@ def entropy(
         raise typer.Exit(code=1) from exc
 
     if obj.json_mode:
-        console.print(json.dumps(result, indent=2, default=str))
+        console.print(json_mod.dumps(result, indent=2, default=str))
         return
 
     from rich.table import Table
@@ -114,7 +117,7 @@ def hash_command(
         raise typer.Exit(code=1) from exc
 
     if obj.json_mode:
-        console.print(json.dumps(result, indent=2, default=str))
+        console.print(json_mod.dumps(result, indent=2, default=str))
         return
 
     if verify:
@@ -151,7 +154,7 @@ def token(
 
     if obj.json_mode:
         console.print(
-            json.dumps({"tokens": tokens, "type": token_type, "length": length}, indent=2)
+            json_mod.dumps({"tokens": tokens, "type": token_type, "length": length}, indent=2)
         )
         return
 
@@ -179,7 +182,7 @@ def encrypt(
     if generate_key:
         result = EncryptionService.generate_key()
         if obj.json_mode:
-            console.print(json.dumps(result, indent=2))
+            console.print(json_mod.dumps(result, indent=2))
         else:
             print_info("Generated encryption key (save this — it cannot be recovered):")
             console.print(f"  [bold]{result['key']}[/]")
@@ -202,7 +205,7 @@ def encrypt(
         raise typer.Exit(code=1) from exc
 
     if obj.json_mode:
-        console.print(json.dumps(result, indent=2, default=str))
+        console.print(json_mod.dumps(result, indent=2, default=str))
         return
 
     if file:
@@ -240,7 +243,7 @@ def decrypt(
         raise typer.Exit(code=1) from exc
 
     if obj.json_mode:
-        console.print(json.dumps(result, indent=2, default=str))
+        console.print(json_mod.dumps(result, indent=2, default=str))
         return
 
     if file:
@@ -281,7 +284,7 @@ def audit(
             results.extend(secrets)
 
     if obj.json_mode:
-        console.print(json.dumps(results, indent=2, default=str))
+        console.print(json_mod.dumps(results, indent=2, default=str))
         return
 
     if not results:
@@ -325,7 +328,7 @@ def permissions(
         raise typer.Exit(code=1) from exc
 
     if obj.json_mode:
-        console.print(json.dumps(result, indent=2, default=str))
+        console.print(json_mod.dumps(result, indent=2, default=str))
         return
 
     from rich.table import Table
@@ -346,3 +349,327 @@ def permissions(
             table.add_row("[red]Risk[/]", risk)
 
     console.print(table)
+
+
+@app.command(name="password-audit")
+def password_audit(
+    ctx: typer.Context,
+    file_or_text: Annotated[
+        str, typer.Argument(help="Password text or path to a file with one password per line.")
+    ],
+) -> None:
+    """Audit passwords against common breach patterns and weaknesses."""
+    obj = get_context(ctx)
+
+    keyboard_rows: list[str] = [
+        "qwertyuiop",
+        "asdfghjkl",
+        "zxcvbnm",
+        "1234567890",
+    ]
+
+    common_passwords: frozenset[str] = frozenset(
+        {
+            "password",
+            "123456",
+            "12345678",
+            "qwerty",
+            "abc123",
+            "monkey",
+            "master",
+            "dragon",
+            "login",
+            "princess",
+            "football",
+            "shadow",
+            "sunshine",
+            "trustno1",
+            "iloveyou",
+            "batman",
+            "access",
+            "hello",
+            "charlie",
+            "letmein",
+            "welcome",
+            "password1",
+            "admin",
+            "passw0rd",
+            "pass",
+            "test",
+            "guest",
+        }
+    )
+
+    def _check_length(pw: str) -> list[str]:
+        issues: list[str] = []
+        if len(pw) < 8:
+            issues.append("Too short (< 8 characters)")
+        elif len(pw) < 12:
+            issues.append("Short (12+ characters recommended)")
+        return issues
+
+    def _check_common(pw: str) -> list[str]:
+        issues: list[str] = []
+        if pw.lower() in common_passwords:
+            issues.append("Found in common password lists")
+        return issues
+
+    def _check_patterns(pw: str) -> list[str]:
+        issues: list[str] = []
+        if re.search(r"(.)\1{2,}", pw):
+            issues.append("Contains 3+ repeated characters")
+        if re.search(r"(012|123|234|345|456|567|678|789|890)", pw):
+            issues.append("Contains sequential digits")
+        if re.search(
+            r"(abc|bcd|cde|def|efg|fgh|ghi|hij|ijk|jkl|klm|lmn|mno|nop|opq|pqr|qrs|rst|stu|tuv|uvw|vwx|wxy|xyz)",
+            pw.lower(),
+        ):
+            issues.append("Contains sequential letters")
+        return issues
+
+    def _check_keyboard_walks(pw: str) -> list[str]:
+        issues: list[str] = []
+        lower = pw.lower()
+        for row in keyboard_rows:
+            for i in range(len(lower) - 2):
+                segment = lower[i : i + 3]
+                if segment in row or segment[::-1] in row:
+                    issues.append("Contains keyboard walk pattern")
+                    return issues
+        return issues
+
+    def _check_charset(pw: str) -> list[str]:
+        issues: list[str] = []
+        has_lower = any(c.islower() for c in pw)
+        has_upper = any(c.isupper() for c in pw)
+        has_digit = any(c.isdigit() for c in pw)
+        has_special = any(c in string.punctuation for c in pw)
+        variety = sum([has_lower, has_upper, has_digit, has_special])
+        if variety <= 1:
+            issues.append("Uses only one character type")
+        elif variety == 2:
+            issues.append("Uses only two character types")
+        return issues
+
+    def _analyze(pw: str) -> dict[str, Any]:
+        issues: list[str] = []
+        issues.extend(_check_length(pw))
+        issues.extend(_check_common(pw))
+        issues.extend(_check_patterns(pw))
+        issues.extend(_check_keyboard_walks(pw))
+        issues.extend(_check_charset(pw))
+
+        is_weak = len(issues) >= 3
+        return {"password": pw, "issues": issues, "is_weak": is_weak}
+
+    passwords: list[str] = []
+    input_path = Path(file_or_text)
+    if input_path.is_file():
+        try:
+            lines = input_path.read_text(encoding="utf-8").splitlines()
+            for line in lines:
+                stripped = line.strip()
+                if stripped:
+                    passwords.append(stripped)
+        except OSError as exc:
+            print_error(f"Failed to read file: {exc}")
+            raise typer.Exit(code=1) from exc
+    else:
+        passwords.append(file_or_text)
+
+    results = [_analyze(pw) for pw in passwords]
+
+    weak_count = sum(1 for r in results if r["is_weak"])
+    total_issues = sum(len(r["issues"]) for r in results)
+
+    if obj.json_mode:
+        console.print(json_mod.dumps(results, indent=2))
+        return
+
+    if not results:
+        print_info("No passwords to audit.")
+        return
+
+    from rich.table import Table
+
+    table = Table(box=None, padding=(0, 2))
+    table.add_column("Password", style="bold")
+    table.add_column("Issues")
+    table.add_column("Status")
+
+    for r in results:
+        status = "[red]WEAK[/]" if r["is_weak"] else "[green]OK[/]"
+        issue_text = "; ".join(r["issues"]) if r["issues"] else "No issues found"
+        table.add_row(r["password"], issue_text, status)
+
+    console.print(table)
+    print_info(
+        f"Audited {len(results)} password(s), {weak_count} weak, {total_issues} total issue(s)"
+    )
+
+    if weak_count:
+        print_warning(f"{weak_count} password(s) flagged as weak")
+
+
+@app.command()
+def certificates(
+    ctx: typer.Context,
+    path: Annotated[str, typer.Argument(help="Path to PEM or DER certificate file.")],
+) -> None:
+    """Show certificate information from PEM or DER files."""
+    import ssl
+
+    obj = get_context(ctx)
+    cert_path = Path(path)
+
+    if not cert_path.is_file():
+        print_error(f"File not found: {path}")
+        raise typer.Exit(code=1)
+
+    try:
+        raw_data = cert_path.read_bytes()
+    except OSError as exc:
+        print_error(f"Failed to read file: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    cert_pem: bytes
+    if b"-----BEGIN CERTIFICATE-----" in raw_data:
+        cert_pem = raw_data
+    else:
+        try:
+            cert_pem = ssl.DER_cert_to_PEM_cert(raw_data).encode("utf-8")
+        except Exception as exc:
+            print_error(f"Failed to parse certificate: {exc}")
+            raise typer.Exit(code=1) from exc
+
+    try:
+        from cryptography import x509
+
+        cert = x509.load_pem_x509_certificate(cert_pem)
+    except Exception as exc:
+        print_error(f"Failed to load certificate: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    subject_str = ", ".join(
+        f"{attr.oid._name}={attr.value.decode() if isinstance(attr.value, bytes) else attr.value}"
+        for attr in cert.subject
+    )
+    issuer_str = ", ".join(
+        f"{attr.oid._name}={attr.value.decode() if isinstance(attr.value, bytes) else attr.value}"
+        for attr in cert.issuer
+    )
+
+    cert_info: dict[str, Any] = {
+        "file": str(cert_path),
+        "subject": subject_str,
+        "issuer": issuer_str,
+        "serial_number": format(cert.serial_number, "x"),
+        "not_valid_before": cert.not_valid_before_utc.isoformat(),
+        "not_valid_after": cert.not_valid_after_utc.isoformat(),
+        "version": cert.version.name,
+        "signature_algorithm": cert.signature_algorithm_oid._name,
+        "is_expired": cert.not_valid_after_utc
+        < __import__("datetime").datetime.now(tz=__import__("datetime").timezone.utc),
+    }
+
+    if hasattr(cert, "extensions"):
+        try:
+            san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName)
+            cert_info["sans"] = [str(name) for name in san.value]
+        except x509.ExtensionNotFound:
+            cert_info["sans"] = []
+
+    if obj.json_mode:
+        console.print(json_mod.dumps(cert_info, indent=2, default=str))
+        return
+
+    from rich.table import Table
+
+    table = Table(show_header=False, box=None, padding=(0, 2))
+    table.add_column("Property", style="bold cyan")
+    table.add_column("Value")
+
+    table.add_row("Subject", cert_info["subject"])
+    table.add_row("Issuer", cert_info["issuer"])
+    table.add_row("Serial", cert_info["serial_number"])
+    table.add_row("Version", cert_info["version"])
+    table.add_row("Signature Algorithm", cert_info["signature_algorithm"])
+    table.add_row("Valid From", cert_info["not_valid_before"])
+    table.add_row("Valid Until", cert_info["not_valid_after"])
+
+    if cert_info.get("is_expired"):
+        table.add_row("Status", "[red]EXPIRED[/]")
+    else:
+        table.add_row("Status", "[green]VALID[/]")
+
+    if cert_info.get("sans"):
+        table.add_row("SANs", ", ".join(cert_info["sans"]))
+
+    console.print(table)
+
+
+@app.command(name="hash-tree")
+def hash_tree(
+    ctx: typer.Context,
+    directory: Annotated[str, typer.Argument(help="Directory to compute integrity hashes for.")],
+    algorithm: Annotated[str, typer.Option("--algo", "-a", help="Hash algorithm.")] = "sha256",
+) -> None:
+    """Compute SHA-256 hash tree for directory integrity verification."""
+    obj = get_context(ctx)
+    dir_path = Path(directory)
+
+    if not dir_path.is_dir():
+        print_error(f"Directory not found: {directory}")
+        raise typer.Exit(code=1)
+
+    algo = algorithm.lower()
+    if algo not in hashlib.algorithms_available:
+        print_error(f"Unknown algorithm: {algo}")
+        raise typer.Exit(code=1)
+
+    files = sorted(f for f in dir_path.rglob("*") if f.is_file())
+    if not files:
+        print_info("No files found in directory.")
+        return
+
+    file_hashes: dict[str, str] = {}
+    for file_path in files:
+        h = hashlib.new(algo)
+        try:
+            with open(file_path, "rb") as f:
+                while chunk := f.read(8192):
+                    h.update(chunk)
+            rel = str(file_path.relative_to(dir_path))
+            file_hashes[rel] = h.hexdigest()
+        except OSError:
+            continue
+
+    tree_hash = hashlib.new(algo)
+    for rel_path in sorted(file_hashes):
+        tree_hash.update(file_hashes[rel_path].encode("utf-8"))
+    root_hash = tree_hash.hexdigest()
+
+    data: dict[str, Any] = {
+        "algorithm": algo,
+        "directory": str(dir_path.resolve()),
+        "root_hash": root_hash,
+        "file_count": len(file_hashes),
+        "files": file_hashes,
+    }
+
+    if obj.json_mode:
+        console.print(json_mod.dumps(data, indent=2))
+        return
+
+    from rich.table import Table
+
+    table = Table(box=None, padding=(0, 2))
+    table.add_column("File", style="bold")
+    table.add_column("Hash", style="cyan")
+
+    for rel_path, file_hash in file_hashes.items():
+        table.add_row(rel_path, file_hash)
+
+    console.print(table)
+    console.print(f"\n  [bold]{algo.upper()} root hash:[/] {root_hash}")
+    print_info(f"Hashed {len(file_hashes)} file(s)")

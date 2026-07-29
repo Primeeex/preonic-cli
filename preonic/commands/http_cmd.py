@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json as json_mod
+import logging
 from typing import Annotated, Any
 
 import typer
@@ -14,6 +15,8 @@ app = typer.Typer(
     invoke_without_command=True,
     help="HTTP client for API testing and web requests.",
 )
+
+log = logging.getLogger(__name__)
 
 
 @app.callback(invoke_without_command=True)
@@ -32,6 +35,29 @@ def _parse_headers(raw: list[str] | None) -> dict[str, str]:
             key, _, value = item.partition(":")
             headers[key.strip()] = value.strip()
     return headers
+
+
+def _parse_auth(raw: str | None) -> tuple[str, str] | None:
+    """Parse 'USER:PASS' string into a tuple."""
+    if raw is None:
+        return None
+    if ":" not in raw:
+        raise typer.BadParameter("Auth must be in USER:PASS format.")
+    user, _, password = raw.partition(":")
+    return (user, password)
+
+
+def _parse_cookies(raw: list[str] | None) -> dict[str, str] | None:
+    """Parse repeatable KEY=VALUE strings into a dict."""
+    if not raw:
+        return None
+    cookies: dict[str, str] = {}
+    for item in raw:
+        if "=" not in item:
+            raise typer.BadParameter(f"Cookie must be KEY=VALUE, got: {item!r}")
+        key, _, value = item.partition("=")
+        cookies[key.strip()] = value.strip()
+    return cookies or None
 
 
 def _display_response(result: dict[str, object]) -> None:
@@ -130,6 +156,20 @@ def get(
     ] = None,
     verbose: Annotated[bool, typer.Option("--verbose", "-V", help="Show verbose output.")] = False,
     json_output_flag: Annotated[bool, typer.Option("--json", "-j", help="Output as JSON.")] = False,
+    auth: Annotated[
+        str | None, typer.Option("--auth", "-a", help="Basic auth in USER:PASS format.")
+    ] = None,
+    cookie: Annotated[
+        list[str] | None,
+        typer.Option("--cookie", "-b", help="Cookie KEY=VALUE (repeatable)."),
+    ] = None,
+    retry: Annotated[int, typer.Option("--retry", "-r", help="Number of retries on failure.")] = 0,
+    proxy_url: Annotated[
+        str | None, typer.Option("--proxy", help="Proxy URL (http://host:port).")
+    ] = None,
+    insecure: Annotated[
+        bool, typer.Option("--insecure", "-k", help="Skip TLS certificate verification.")
+    ] = False,
 ) -> None:
     """Send an HTTP GET request."""
     from preonic.services.http_service import HttpService
@@ -137,17 +177,40 @@ def get(
     obj = get_context(ctx)
 
     headers = _parse_headers(header)
+    parsed_auth = _parse_auth(auth)
+    parsed_cookies = _parse_cookies(cookie)
 
-    try:
-        result = HttpService.get(
-            url,
-            headers=headers or None,
-            timeout=timeout,
-            save_to=save,
-        )
-    except Exception as exc:
-        print_error(str(exc))
-        raise typer.Exit(code=1) from exc
+    if insecure:
+        console.print("[bold yellow]Warning:[/] TLS verification is disabled.")
+
+    max_attempts = max(retry + 1, 1)
+    last_exc: Exception | None = None
+    result: dict[str, Any] = {}
+
+    for attempt in range(1, max_attempts + 1):
+        try:
+            result = HttpService.get(
+                url,
+                headers=headers or None,
+                timeout=timeout,
+                save_to=save,
+                auth=parsed_auth,
+                cookies=parsed_cookies,
+                proxy_url=proxy_url,
+                verify_tls=not insecure,
+            )
+            last_exc = None
+            break
+        except Exception as exc:
+            last_exc = exc
+            if attempt < max_attempts:
+                log.debug("Attempt %d/%d failed: %s — retrying...", attempt, max_attempts, exc)
+                console.print(f"[dim]Attempt {attempt}/{max_attempts} failed, retrying...[/]")
+            continue
+
+    if last_exc is not None:
+        print_error(str(last_exc))
+        raise typer.Exit(code=1) from last_exc
 
     if obj.json_mode or json_output_flag:
         _json_output(result)
@@ -170,6 +233,19 @@ def post(
     ] = 30,
     json_body: Annotated[bool, typer.Option("--json-body", help="Parse --data as JSON.")] = False,
     json_output_flag: Annotated[bool, typer.Option("--json", "-j", help="Output as JSON.")] = False,
+    auth: Annotated[
+        str | None, typer.Option("--auth", "-a", help="Basic auth in USER:PASS format.")
+    ] = None,
+    cookie: Annotated[
+        list[str] | None,
+        typer.Option("--cookie", "-b", help="Cookie KEY=VALUE (repeatable)."),
+    ] = None,
+    proxy_url: Annotated[
+        str | None, typer.Option("--proxy", help="Proxy URL (http://host:port).")
+    ] = None,
+    insecure: Annotated[
+        bool, typer.Option("--insecure", "-k", help="Skip TLS certificate verification.")
+    ] = False,
 ) -> None:
     """Send an HTTP POST request."""
     from preonic.services.http_service import HttpService
@@ -177,10 +253,15 @@ def post(
     obj = get_context(ctx)
 
     headers = _parse_headers(header)
+    parsed_auth = _parse_auth(auth)
+    parsed_cookies = _parse_cookies(cookie)
 
     body = data
     if body and json_body and "Content-Type" not in headers:
         headers["Content-Type"] = "application/json"
+
+    if insecure:
+        console.print("[bold yellow]Warning:[/] TLS verification is disabled.")
 
     try:
         result = HttpService.post(
@@ -188,6 +269,10 @@ def post(
             headers=headers or None,
             body=body,
             timeout=timeout,
+            auth=parsed_auth,
+            cookies=parsed_cookies,
+            proxy_url=proxy_url,
+            verify_tls=not insecure,
         )
     except Exception as exc:
         print_error(str(exc))
@@ -214,6 +299,19 @@ def put(
     ] = 30,
     json_body: Annotated[bool, typer.Option("--json-body", help="Parse --data as JSON.")] = False,
     json_output_flag: Annotated[bool, typer.Option("--json", "-j", help="Output as JSON.")] = False,
+    auth: Annotated[
+        str | None, typer.Option("--auth", "-a", help="Basic auth in USER:PASS format.")
+    ] = None,
+    cookie: Annotated[
+        list[str] | None,
+        typer.Option("--cookie", "-b", help="Cookie KEY=VALUE (repeatable)."),
+    ] = None,
+    proxy_url: Annotated[
+        str | None, typer.Option("--proxy", help="Proxy URL (http://host:port).")
+    ] = None,
+    insecure: Annotated[
+        bool, typer.Option("--insecure", "-k", help="Skip TLS certificate verification.")
+    ] = False,
 ) -> None:
     """Send an HTTP PUT request."""
     from preonic.services.http_service import HttpService
@@ -221,10 +319,15 @@ def put(
     obj = get_context(ctx)
 
     headers = _parse_headers(header)
+    parsed_auth = _parse_auth(auth)
+    parsed_cookies = _parse_cookies(cookie)
 
     body = data
     if body and json_body and "Content-Type" not in headers:
         headers["Content-Type"] = "application/json"
+
+    if insecure:
+        console.print("[bold yellow]Warning:[/] TLS verification is disabled.")
 
     try:
         result = HttpService.put(
@@ -232,6 +335,10 @@ def put(
             headers=headers or None,
             body=body,
             timeout=timeout,
+            auth=parsed_auth,
+            cookies=parsed_cookies,
+            proxy_url=proxy_url,
+            verify_tls=not insecure,
         )
     except Exception as exc:
         print_error(str(exc))
@@ -256,6 +363,19 @@ def delete(
         int, typer.Option("--timeout", "-t", help="Request timeout in seconds.")
     ] = 30,
     json_output_flag: Annotated[bool, typer.Option("--json", "-j", help="Output as JSON.")] = False,
+    auth: Annotated[
+        str | None, typer.Option("--auth", "-a", help="Basic auth in USER:PASS format.")
+    ] = None,
+    cookie: Annotated[
+        list[str] | None,
+        typer.Option("--cookie", "-b", help="Cookie KEY=VALUE (repeatable)."),
+    ] = None,
+    proxy_url: Annotated[
+        str | None, typer.Option("--proxy", help="Proxy URL (http://host:port).")
+    ] = None,
+    insecure: Annotated[
+        bool, typer.Option("--insecure", "-k", help="Skip TLS certificate verification.")
+    ] = False,
 ) -> None:
     """Send an HTTP DELETE request."""
     from preonic.services.http_service import HttpService
@@ -263,12 +383,21 @@ def delete(
     obj = get_context(ctx)
 
     headers = _parse_headers(header)
+    parsed_auth = _parse_auth(auth)
+    parsed_cookies = _parse_cookies(cookie)
+
+    if insecure:
+        console.print("[bold yellow]Warning:[/] TLS verification is disabled.")
 
     try:
         result = HttpService.delete(
             url,
             headers=headers or None,
             timeout=timeout,
+            auth=parsed_auth,
+            cookies=parsed_cookies,
+            proxy_url=proxy_url,
+            verify_tls=not insecure,
         )
     except Exception as exc:
         print_error(str(exc))
@@ -293,6 +422,19 @@ def head(
         int, typer.Option("--timeout", "-t", help="Request timeout in seconds.")
     ] = 30,
     json_output_flag: Annotated[bool, typer.Option("--json", "-j", help="Output as JSON.")] = False,
+    auth: Annotated[
+        str | None, typer.Option("--auth", "-a", help="Basic auth in USER:PASS format.")
+    ] = None,
+    cookie: Annotated[
+        list[str] | None,
+        typer.Option("--cookie", "-b", help="Cookie KEY=VALUE (repeatable)."),
+    ] = None,
+    proxy_url: Annotated[
+        str | None, typer.Option("--proxy", help="Proxy URL (http://host:port).")
+    ] = None,
+    insecure: Annotated[
+        bool, typer.Option("--insecure", "-k", help="Skip TLS certificate verification.")
+    ] = False,
 ) -> None:
     """Send an HTTP HEAD request."""
     from preonic.services.http_service import HttpService
@@ -300,12 +442,21 @@ def head(
     obj = get_context(ctx)
 
     headers = _parse_headers(header)
+    parsed_auth = _parse_auth(auth)
+    parsed_cookies = _parse_cookies(cookie)
+
+    if insecure:
+        console.print("[bold yellow]Warning:[/] TLS verification is disabled.")
 
     try:
         result = HttpService.head(
             url,
             headers=headers or None,
             timeout=timeout,
+            auth=parsed_auth,
+            cookies=parsed_cookies,
+            proxy_url=proxy_url,
+            verify_tls=not insecure,
         )
     except Exception as exc:
         print_error(str(exc))

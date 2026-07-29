@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 from typing import Annotated
@@ -10,7 +11,7 @@ import typer
 
 from preonic.core.context import get_context
 from preonic.exceptions import CommandError
-from preonic.formatters.output import console, print_error, print_info
+from preonic.formatters.output import console, print_error, print_info, print_success
 
 app = typer.Typer(
     invoke_without_command=True,
@@ -288,10 +289,16 @@ def processes(
     obj = get_context(ctx)
 
     try:
-        procs = ProcessService.list_processes(search=search, sort_by=sort_by, reverse=not reverse)
+        procs = ProcessService.list_processes(sort_by=sort_by)
     except CommandError as exc:
         print_error(str(exc))
         raise typer.Exit(code=1) from exc
+
+    if search:
+        procs = [p for p in procs if search.lower() in p.get("name", "").lower()]
+
+    if reverse:
+        procs = list(reversed(procs))
 
     if limit:
         procs = procs[:limit]
@@ -311,23 +318,16 @@ def processes(
     table.add_column("Name")
     table.add_column("CPU%", justify="right")
     table.add_column("Mem%", justify="right")
-    table.add_column("Runtime")
     table.add_column("User")
     table.add_column("Status")
 
     for p in procs:
-        runtime = p["runtime_seconds"]
-        hours, rem = divmod(runtime, 3600)
-        minutes, seconds = divmod(rem, 60)
-        rt = f"{int(hours):02d}:{int(minutes):02d}:{int(seconds):02d}"
-
         table.add_row(
             str(p["pid"]),
             p["name"],
             f"{p['cpu_percent']:.1f}",
             f"{p['memory_percent']:.1f}",
-            rt,
-            p["username"],
+            p["user"],
             p["status"],
         )
 
@@ -419,7 +419,6 @@ def uptime(ctx: typer.Context) -> None:
 @app.command()
 def battery(ctx: typer.Context) -> None:
     """Show battery status if available."""
-    from preonic.formatters.output import print_success
 
     obj = get_context(ctx)
     data: dict[str, object] = {}
@@ -628,4 +627,331 @@ def disk(ctx: typer.Context) -> None:
             _fmt(int(str(p["free"]))),
             f"[{style}]{pct}%[/]" if style else f"{pct}%",
         )
+    console.print(table)
+
+
+@app.command()
+def gpu(ctx: typer.Context) -> None:
+    """Show GPU information (NVIDIA via nvidia-smi, AMD/Intel via lspci)."""
+    import subprocess
+
+    obj = get_context(ctx)
+    gpus: list[dict[str, str]] = []
+
+    try:
+        result = subprocess.run(
+            [
+                "nvidia-smi",
+                "--query-gpu=name,memory.total,memory.used,memory.free,driver_version,"
+                "temperature.gpu,utilization.gpu",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        if result.returncode == 0:
+            for line in result.stdout.strip().splitlines():
+                parts = [p.strip() for p in line.split(",")]
+                entry: dict[str, str] = {
+                    "vendor": "NVIDIA",
+                    "name": parts[0] if len(parts) > 0 else "Unknown",
+                }
+                if len(parts) > 1:
+                    entry["memory_total_mb"] = parts[1]
+                if len(parts) > 2:
+                    entry["memory_used_mb"] = parts[2]
+                if len(parts) > 3:
+                    entry["memory_free_mb"] = parts[3]
+                if len(parts) > 4:
+                    entry["driver"] = parts[4]
+                if len(parts) > 5:
+                    entry["temperature_c"] = parts[5]
+                if len(parts) > 6:
+                    entry["utilization_pct"] = parts[6]
+                gpus.append(entry)
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        pass
+
+    if not gpus:
+        try:
+            result = subprocess.run(
+                ["lspci"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            if result.returncode == 0:
+                for line in result.stdout.splitlines():
+                    lower = line.lower()
+                    if "vga" in lower or "3d" in lower or "display" in lower:
+                        desc = line.split(": ", 1)[-1] if ": " in line else line
+                        vendor = "Unknown"
+                        if "nvidia" in lower:
+                            vendor = "NVIDIA"
+                        elif "amd" in lower or "ati" in lower:
+                            vendor = "AMD"
+                        elif "intel" in lower:
+                            vendor = "Intel"
+                        gpus.append({"vendor": vendor, "name": desc})
+        except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+            pass
+
+    if obj.json_mode:
+        console.print(json.dumps({"gpus": gpus}, indent=2, default=str))
+        return
+
+    if not gpus:
+        print_info("No GPU detected.")
+        return
+
+    from rich.table import Table
+
+    table = Table(title="GPU Information")
+    table.add_column("Vendor", style="bold cyan")
+    table.add_column("Name")
+    table.add_column("Memory", justify="right")
+    table.add_column("Temp", justify="right")
+    table.add_column("Util", justify="right")
+    table.add_column("Driver")
+
+    for g in gpus:
+        mem = ""
+        if g.get("memory_total_mb"):
+            used = g.get("memory_used_mb", "?")
+            total = g["memory_total_mb"]
+            mem = f"{used}/{total} MB"
+        temp = f"{g['temperature_c']}°C" if g.get("temperature_c") else ""
+        util = f"{g['utilization_pct']}%" if g.get("utilization_pct") else ""
+        table.add_row(
+            g.get("vendor", ""),
+            g.get("name", ""),
+            mem,
+            temp,
+            util,
+            g.get("driver", ""),
+        )
+
+    console.print(table)
+
+
+@app.command()
+def temperature(ctx: typer.Context) -> None:
+    """Show CPU and thermal sensor temperatures."""
+    obj = get_context(ctx)
+
+    temps: list[dict[str, object]] = []
+
+    try:
+        import psutil
+
+        if hasattr(psutil, "sensors_temperatures"):
+            sensors = psutil.sensors_temperatures()
+            for name, entries in sensors.items():
+                for entry in entries:
+                    current = entry.current
+                    high = entry.high
+                    critical = entry.critical
+                    temps.append(
+                        {
+                            "sensor": name,
+                            "label": entry.label or name,
+                            "current_c": round(current, 1) if current else None,
+                            "high_c": round(high, 1) if high else None,
+                            "critical_c": round(critical, 1) if critical else None,
+                        }
+                    )
+    except (ImportError, AttributeError, OSError):
+        pass
+
+    if not temps:
+        try:
+            with open("/sys/class/thermal/thermal_zone0/temp") as f:
+                raw = int(f.read().strip())
+            temps.append(
+                {
+                    "sensor": "thermal_zone0",
+                    "label": "CPU",
+                    "current_c": round(raw / 1000, 1),
+                    "high_c": None,
+                    "critical_c": None,
+                }
+            )
+        except (OSError, ValueError):
+            pass
+
+    if obj.json_mode:
+        console.print(json.dumps({"temperatures": temps}, indent=2, default=str))
+        return
+
+    if not temps:
+        print_info("No temperature sensors found.")
+        return
+
+    from rich.table import Table
+
+    table = Table(title="Temperatures")
+    table.add_column("Sensor", style="bold cyan")
+    table.add_column("Label")
+    table.add_column("Current", justify="right")
+    table.add_column("High", justify="right")
+    table.add_column("Critical", justify="right")
+
+    for t in temps:
+        current = f"{t['current_c']}°C" if t["current_c"] is not None else "N/A"
+        high = f"{t['high_c']}°C" if t["high_c"] is not None else "N/A"
+        critical = f"{t['critical_c']}°C" if t["critical_c"] is not None else "N/A"
+        table.add_row(
+            str(t["sensor"]),
+            str(t["label"]),
+            current,
+            high,
+            critical,
+        )
+
+    console.print(table)
+
+
+@app.command(name="battery-health")
+def battery_health(ctx: typer.Context) -> None:
+    """Show detailed battery health information."""
+    obj = get_context(ctx)
+    data: dict[str, object] = {}
+
+    try:
+        import psutil
+
+        bat = psutil.sensors_battery()
+        if bat is None:
+            if obj.json_mode:
+                console.print(json.dumps({"available": False}, indent=2))
+            else:
+                print_info("No battery detected on this system.")
+            return
+
+        data = {
+            "available": True,
+            "percent": bat.percent,
+            "power_plugged": bat.power_plugged,
+            "secs_left": bat.secsleft if bat.secsleft > 0 else None,
+        }
+
+        sys_path = "/sys/class/power_supply"
+        import os
+
+        for name in os.listdir(sys_path) if os.path.isdir(sys_path) else []:
+            bat_path = f"{sys_path}/{name}"
+            if not os.path.isdir(bat_path):
+                continue
+
+            def _read_sys(attr: str, _p: str = bat_path) -> str | None:
+                try:
+                    with open(f"{_p}/{attr}") as f:
+                        return f.read().strip()
+                except (OSError, FileNotFoundError):
+                    return None
+
+            technology = _read_sys("technology")
+            if technology:
+                data["technology"] = technology
+
+            manufacturer = _read_sys("manufacturer")
+            if manufacturer:
+                data["manufacturer"] = manufacturer
+
+            model = _read_sys("model_name")
+            if model:
+                data["model"] = model
+
+            serial = _read_sys("serial_number")
+            if serial:
+                data["serial"] = serial
+
+            cycle_count = _read_sys("cycle_count")
+            if cycle_count and cycle_count != "0":
+                data["cycle_count"] = int(cycle_count)
+
+            voltage = _read_sys("voltage_now")
+            if voltage:
+                with contextlib.suppress(ValueError, TypeError):
+                    data["voltage_v"] = round(int(voltage) / 1_000_000, 3)
+
+            energy = _read_sys("energy_now")
+            energy_full = _read_sys("energy_full")
+            energy_full_design = _read_sys("energy_full_design")
+            if energy and energy_full:
+                try:
+                    data["energy_wh"] = round(int(energy) / 1_000_000, 2)
+                    data["energy_full_wh"] = round(int(energy_full) / 1_000_000, 2)
+                    if energy_full_design:
+                        data["energy_design_wh"] = round(int(energy_full_design) / 1_000_000, 2)
+                        capacity_pct = round(int(energy_full) / int(energy_full_design) * 100, 1)
+                        data["capacity_percent"] = capacity_pct
+                except (ValueError, TypeError, ZeroDivisionError):
+                    pass
+
+            if name.startswith("BAT"):
+                break
+
+    except (ImportError, AttributeError, OSError):
+        path = "/sys/class/power_supply/BAT0"
+        try:
+            with open(f"{path}/capacity") as f:
+                data["percent"] = int(f.read().strip())
+            with open(f"{path}/status") as f:
+                status = f.read().strip()
+            data["power_plugged"] = status == "Charging"
+            data["available"] = True
+            data["secs_left"] = None
+        except (OSError, ValueError):
+            if obj.json_mode:
+                console.print(json.dumps({"available": False}, indent=2))
+            else:
+                print_info("No battery detected on this system.")
+            return
+
+    if obj.json_mode:
+        console.print(json.dumps(data, indent=2, default=str))
+        return
+
+    from rich.table import Table
+
+    table = Table(title="Battery Health", show_header=False, box=None, padding=(0, 2))
+    table.add_column("Property", style="bold cyan")
+    table.add_column("Value")
+
+    table.add_row("Status", "Present")
+    table.add_row("Charge", f"{data['percent']}%")
+    table.add_row("Plugged In", str(data["power_plugged"]))
+
+    secs_left = data.get("secs_left")
+    if secs_left is not None:
+        secs = int(str(secs_left))
+        hours = secs // 3600
+        mins = (secs % 3600) // 60
+        table.add_row("Time Remaining", f"{hours}h {mins}m")
+
+    for key, label in [
+        ("technology", "Technology"),
+        ("manufacturer", "Manufacturer"),
+        ("model", "Model"),
+        ("serial", "Serial"),
+        ("cycle_count", "Cycle Count"),
+        ("voltage_v", "Voltage"),
+        ("energy_wh", "Current Energy"),
+        ("energy_full_wh", "Full Charge Capacity"),
+        ("energy_design_wh", "Design Capacity"),
+        ("capacity_percent", "Capacity Health"),
+    ]:
+        if key in data:
+            val = data[key]
+            if key == "voltage_v":
+                table.add_row(label, f"{val} V")
+            elif key in ("energy_wh", "energy_full_wh", "energy_design_wh"):
+                table.add_row(label, f"{val} Wh")
+            elif key == "capacity_percent":
+                table.add_row(label, f"{val}%")
+            else:
+                table.add_row(label, str(val))
+
     console.print(table)

@@ -131,44 +131,59 @@ class TestImageCommand:
         assert result.exit_code != 0
 
     def test_batch(self, runner: CliRunner, tmp_path: Path) -> None:
-        p1 = tmp_path / "a.png"
-        p2 = tmp_path / "b.png"
-        _create_test_image(p1, (50, 50))
-        _create_test_image(p2, (60, 60))
+        input_dir = tmp_path / "input"
+        output_dir = tmp_path / "output"
+        input_dir.mkdir()
+        _create_test_image(input_dir / "a.png", (50, 50))
+        _create_test_image(input_dir / "b.png", (60, 60))
         app = create_app()
-        result = runner.invoke(app, ["image", "batch", str(p1), str(p2)])
+        result = runner.invoke(app, ["image", "batch", str(input_dir), str(output_dir)])
         assert result.exit_code == 0
         assert "succeeded" in result.output
 
     def test_batch_json(self, runner: CliRunner, tmp_path: Path) -> None:
-        p1 = tmp_path / "a.png"
-        _create_test_image(p1, (50, 50))
+        input_dir = tmp_path / "input"
+        output_dir = tmp_path / "output"
+        input_dir.mkdir()
+        _create_test_image(input_dir / "a.png", (50, 50))
         app = create_app()
-        result = runner.invoke(app, ["--json", "image", "batch", str(p1)])
+        result = runner.invoke(app, ["--json", "image", "batch", str(input_dir), str(output_dir)])
         assert result.exit_code == 0
         assert '"status"' in result.output
 
     def test_batch_with_convert(self, runner: CliRunner, tmp_path: Path) -> None:
-        p1 = tmp_path / "a.png"
-        _create_test_image(p1, (50, 50))
+        input_dir = tmp_path / "input"
+        output_dir = tmp_path / "output"
+        input_dir.mkdir()
+        _create_test_image(input_dir / "a.png", (50, 50))
         app = create_app()
-        result = runner.invoke(app, ["image", "batch", str(p1), "--convert", "jpg", "--overwrite"])
+        result = runner.invoke(
+            app, ["image", "batch", str(input_dir), str(output_dir), "--convert", "jpg"]
+        )
         assert result.exit_code == 0
 
     def test_batch_with_max_width(self, runner: CliRunner, tmp_path: Path) -> None:
-        p1 = tmp_path / "wide.png"
-        _create_test_image(p1, (300, 100))
+        input_dir = tmp_path / "input"
+        output_dir = tmp_path / "output"
+        input_dir.mkdir()
+        _create_test_image(input_dir / "wide.png", (300, 100))
         app = create_app()
-        result = runner.invoke(app, ["image", "batch", str(p1), "--max-width", "100"])
+        result = runner.invoke(
+            app, ["image", "batch", str(input_dir), str(output_dir), "--max-width", "100"]
+        )
         assert result.exit_code == 0
 
     def test_batch_recursive(self, runner: CliRunner, tmp_path: Path) -> None:
-        sub = tmp_path / "sub"
-        sub.mkdir()
-        _create_test_image(tmp_path / "a.png", (50, 50))
+        input_dir = tmp_path / "input"
+        sub = input_dir / "sub"
+        sub.mkdir(parents=True)
+        output_dir = tmp_path / "output"
+        _create_test_image(input_dir / "a.png", (50, 50))
         _create_test_image(sub / "b.png", (60, 60))
         app = create_app()
-        result = runner.invoke(app, ["image", "batch", str(tmp_path), "--recursive", "--overwrite"])
+        result = runner.invoke(
+            app, ["image", "batch", str(input_dir), str(output_dir), "--recursive"]
+        )
         assert result.exit_code == 0
 
     def test_resize(self, runner: CliRunner, tmp_path: Path) -> None:

@@ -175,6 +175,8 @@ def ports(
     port: Annotated[
         str | None, typer.Option("--port", "-p", help="Single port or range (e.g. 80 or 1-1024).")
     ] = None,
+    start: Annotated[int | None, typer.Option("--start", help="Start of port range.")] = None,
+    end: Annotated[int | None, typer.Option("--end", help="End of port range.")] = None,
     timeout: Annotated[
         float, typer.Option("--timeout", "-t", help="Connection timeout (seconds).")
     ] = 2.0,
@@ -185,10 +187,14 @@ def ports(
     obj = get_context(ctx)
 
     try:
-        if port:
+        if start is not None and end is not None:
+            results = PortScannerService.scan_range(host, start, end, timeout=timeout)
+        elif port:
             if "-" in port:
-                start, end = port.split("-", 1)
-                results = PortScannerService.scan_range(host, int(start), int(end), timeout=timeout)
+                p_start, p_end = port.split("-", 1)
+                results = PortScannerService.scan_range(
+                    host, int(p_start), int(p_end), timeout=timeout
+                )
             else:
                 results = PortScannerService.scan(host, [int(port)], timeout=timeout)
         else:

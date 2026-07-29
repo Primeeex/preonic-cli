@@ -9,11 +9,11 @@ from typing import Annotated
 import typer
 
 from preonic.core.context import get_context
-from preonic.formatters.output import console, print_error, print_success
+from preonic.formatters.output import console, print_error, print_success, print_warning
 
 app = typer.Typer(
     invoke_without_command=True,
-    help="Developer utilities: UUID, hash, base64, timestamp, regex, gitignore.",
+    help="Developer utilities: UUID, hash, base64, timestamp, regex, gitignore, benchmark, port-check, dependency-tree, changelog.",
 )
 
 
@@ -276,3 +276,350 @@ def env(
             console.print(table)
             if len(env_items) > 100:
                 console.print(f"[dim]Showing 100 of {len(env_items)} variables[/]")
+
+
+@app.command(name="regex-test")
+def regex_test(
+    ctx: typer.Context,
+    pattern: Annotated[str, typer.Argument(help="Regex pattern.")],
+    test_string: Annotated[str, typer.Argument(help="String to test against.")],
+    all_matches: Annotated[
+        bool, typer.Option("--all-matches", "-a", help="Show all matches, not just first.")
+    ] = False,
+) -> None:
+    """Test a regex pattern against a string."""
+    import re
+
+    obj = get_context(ctx)
+
+    try:
+        compiled = re.compile(pattern)
+    except re.error as exc:
+        print_error(f"Invalid regex: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    matches: list[dict[str, object]] = []
+
+    if all_matches:
+        for hit in compiled.finditer(test_string):
+            entry: dict[str, object] = {
+                "match": hit.group(),
+                "start": hit.start(),
+                "end": hit.end(),
+            }
+            if hit.groups():
+                entry["groups"] = list(hit.groups())
+            if compiled.groupindex:
+                entry["named_groups"] = dict(hit.groupdict())
+            matches.append(entry)
+    else:
+        single = compiled.search(test_string)
+        if single:
+            entry = {
+                "match": single.group(),
+                "start": single.start(),
+                "end": single.end(),
+            }
+            if single.groups():
+                entry["groups"] = list(single.groups())
+            if compiled.groupindex:
+                entry["named_groups"] = dict(single.groupdict())
+            matches.append(entry)
+
+    result: dict[str, object] = {
+        "pattern": pattern,
+        "test_string": test_string,
+        "valid": True,
+        "match_count": len(matches),
+        "matches": matches,
+    }
+
+    if obj.json_mode:
+        console.print(json_mod.dumps(result, indent=2))
+    elif matches:
+        print_success(f"Found [bold]{len(matches)}[/] match(es)")
+        for m_entry in matches:
+            span = f"[{m_entry['start']}:{m_entry['end']}]"
+            console.print(f"  [green]{m_entry['match']}[/]  [dim]{span}[/]")
+            if "groups" in m_entry:
+                console.print(f"    groups: {m_entry['groups']}")
+            if "named_groups" in m_entry:
+                console.print(f"    named: {m_entry['named_groups']}")
+    else:
+        console.print("  [yellow]No matches found[/]")
+
+
+@app.command()
+def benchmark(
+    ctx: typer.Context,
+    code: Annotated[str, typer.Argument(help="Python code to benchmark.")],
+    iterations: Annotated[
+        int, typer.Option("--iterations", "-n", help="Number of iterations.")
+    ] = 100,
+) -> None:
+    """Micro-benchmark a Python code snippet."""
+    import statistics
+    import timeit
+
+    obj = get_context(ctx)
+
+    try:
+        times = timeit.repeat(code, repeat=5, number=iterations)
+    except Exception as exc:
+        print_error(f"Execution failed: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    all_times = [t / iterations for t in times]
+
+    result: dict[str, object] = {
+        "code": code,
+        "iterations": iterations,
+        "repeats": len(times),
+        "min_s": round(min(all_times), 8),
+        "max_s": round(max(all_times), 8),
+        "mean_s": round(statistics.mean(all_times), 8),
+        "median_s": round(statistics.median(all_times), 8),
+    }
+
+    if obj.json_mode:
+        console.print(json_mod.dumps(result, indent=2))
+    else:
+        from rich.table import Table
+
+        table = Table(show_header=False, box=None, padding=(0, 2))
+        table.add_column("Metric", style="bold cyan")
+        table.add_column("Value")
+        table.add_row("Code", code)
+        table.add_row("Iterations", str(iterations))
+        table.add_row("Repeats", str(len(times)))
+        table.add_row("Min", f"{min(all_times):.8f}s")
+        table.add_row("Max", f"{max(all_times):.8f}s")
+        table.add_row("Mean", f"{statistics.mean(all_times):.8f}s")
+        table.add_row("Median", f"{statistics.median(all_times):.8f}s")
+        console.print(table)
+
+
+@app.command(name="port-check")
+def port_check(
+    ctx: typer.Context,
+    port: Annotated[int, typer.Argument(help="Port number to check.")],
+    host: Annotated[str, typer.Option("--host", help="Host to check.")] = "127.0.0.1",
+    timeout: Annotated[float, typer.Option("--timeout", "-t", help="Timeout in seconds.")] = 3.0,
+) -> None:
+    """Check if a port is open on a host."""
+    import socket
+
+    obj = get_context(ctx)
+
+    open_port = False
+    error_msg: str | None = None
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            open_port = True
+    except OSError as exc:
+        error_msg = str(exc)
+
+    result: dict[str, object] = {
+        "host": host,
+        "port": port,
+        "open": open_port,
+        "error": error_msg,
+    }
+
+    if obj.json_mode:
+        console.print(json_mod.dumps(result, indent=2))
+    elif open_port:
+        print_success(f"[bold]{host}:{port}[/] is open")
+    else:
+        detail = f" ({error_msg})" if error_msg else ""
+        print_error(f"[bold]{host}:{port}[/] is closed or unreachable{detail}")
+
+
+@app.command(name="dependency-tree")
+def dependency_tree(
+    ctx: typer.Context,
+    package: Annotated[str | None, typer.Option("--package", "-p", help="Package name.")] = None,
+) -> None:
+    """Show Python package dependency tree."""
+    from importlib.metadata import packages_distributions
+
+    from rich.tree import Tree
+
+    obj = get_context(ctx)
+
+    dist_map = packages_distributions()
+    installed = sorted(dist_map.keys())
+
+    if not installed:
+        print_warning("No installed packages found.")
+        return
+
+    def _collect_deps(dist_name: str, tree: Tree, seen: set[str]) -> None:
+        try:
+            from importlib.metadata import requires as get_requires
+
+            reqs = get_requires(dist_name)
+        except Exception:
+            return
+        if reqs is None:
+            return
+        for req in reqs:
+            dep_name = (
+                req.split(";")[0]
+                .split("[")[0]
+                .split(">")[0]
+                .split("<")[0]
+                .split("=")[0]
+                .split("!")[0]
+                .strip()
+            )
+            if not dep_name or dep_name in seen:
+                continue
+            seen.add(dep_name)
+            branch = tree.add(f"[cyan]{dep_name}[/]")
+            if dep_name in dist_map:
+                _collect_deps(dep_name, branch, seen)
+
+    if package:
+        target = package
+        if target not in dist_map:
+            print_error(f"Package not found: {target}")
+            raise typer.Exit(code=1)
+        tree = Tree(f"[bold]{target}[/]")
+        _collect_deps(target, tree, {target})
+    else:
+        tree = Tree("[bold]Installed Packages[/]")
+        for name in installed[:200]:
+            branch = tree.add(f"[cyan]{name}[/]")
+            _collect_deps(name, branch, {name})
+
+    if obj.json_mode:
+
+        def _tree_to_dict(name: str, seen: set[str]) -> dict[str, object]:
+            deps: dict[str, object] = {}
+            try:
+                from importlib.metadata import requires as get_requires
+
+                reqs = get_requires(name)
+            except Exception:
+                return deps
+            if reqs is None:
+                return deps
+            for req in reqs:
+                dep_name = (
+                    req.split(";")[0]
+                    .split("[")[0]
+                    .split(">")[0]
+                    .split("<")[0]
+                    .split("=")[0]
+                    .split("!")[0]
+                    .strip()
+                )
+                if not dep_name or dep_name in seen:
+                    continue
+                seen.add(dep_name)
+                if dep_name in dist_map:
+                    deps[dep_name] = _tree_to_dict(dep_name, seen.copy())
+                else:
+                    deps[dep_name] = {}
+            return deps
+
+        if package:
+            console.print(json_mod.dumps({package: _tree_to_dict(package, {package})}, indent=2))
+        else:
+            out = {}
+            for name in installed[:200]:
+                out[name] = _tree_to_dict(name, {name})
+            console.print(json_mod.dumps(out, indent=2))
+    else:
+        console.print(tree)
+
+
+@app.command()
+def changelog(
+    ctx: typer.Context,
+    count: Annotated[int, typer.Option("--count", "-n", help="Number of commits to show.")] = 20,
+) -> None:
+    """Show recent git commits with conventional commit parsing."""
+    import subprocess
+
+    obj = get_context(ctx)
+
+    try:
+        result_proc = subprocess.run(
+            [
+                "git",
+                "log",
+                f"-{count}",
+                "--pretty=format:%H|%s|%an|%ai",
+                "--no-decorate",
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    except FileNotFoundError:
+        print_error("git is not installed or not in PATH")
+        raise typer.Exit(code=1) from None
+    except subprocess.CalledProcessError as exc:
+        print_error(f"git log failed: {exc.stderr.strip()}")
+        raise typer.Exit(code=1) from exc
+
+    raw_lines = result_proc.stdout.strip().split("\n") if result_proc.stdout.strip() else []
+
+    import re as re_mod
+
+    conventional_re = re_mod.compile(
+        r"^(?P<type>\w+)"
+        r"(?:\((?P<scope>[^)]*)\))?"
+        r"(?P<breaking>!)?"
+        r": (?P<description>.+)$"
+    )
+
+    entries: list[dict[str, object]] = []
+    for line in raw_lines:
+        parts = line.split("|", 3)
+        if len(parts) < 4:
+            continue
+        sha, subject, author, date = parts
+        entry: dict[str, object] = {
+            "sha": sha[:12],
+            "subject": subject,
+            "author": author,
+            "date": date.strip(),
+        }
+        conv = conventional_re.match(subject)
+        if conv:
+            entry["type"] = conv.group("type")
+            if conv.group("scope"):
+                entry["scope"] = conv.group("scope")
+            if conv.group("breaking"):
+                entry["breaking"] = True
+            entry["description"] = conv.group("description")
+        entries.append(entry)
+
+    if obj.json_mode:
+        console.print(json_mod.dumps(entries, indent=2))
+    else:
+        from rich.table import Table
+
+        table = Table(show_header=True, header_style="bold cyan")
+        table.add_column("SHA", style="dim")
+        table.add_column("Type", style="bold")
+        table.add_column("Description")
+        table.add_column("Author")
+        table.add_column("Date", style="dim")
+
+        for e in entries:
+            e_sha = str(e["sha"])
+            e_subject = str(e["subject"])
+            e_author = str(e["author"])
+            e_date = str(e["date"])
+            ctype = str(e.get("type", "")) if "type" in e else ""
+            desc = str(e.get("description", e_subject))
+            if "scope" in e:
+                desc = f"({e['scope']}) {desc}"
+            breaking = " [red]BREAKING[/]" if e.get("breaking") else ""
+            table.add_row(e_sha, ctype, desc + breaking, e_author, e_date)
+
+        console.print(table)

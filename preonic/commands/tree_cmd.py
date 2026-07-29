@@ -5,6 +5,7 @@ from __future__ import annotations
 import fnmatch
 import json as json_mod
 import os
+import stat
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -65,6 +66,22 @@ def _human_size(nbytes: float) -> str:
     return f"{nbytes:.1f} PiB"
 
 
+def _format_permissions(mode: int) -> str:
+    """Format an integer st_mode value into a POSIX permission string."""
+    return stat.filemode(mode)
+
+
+def _batch_stat(paths: list[Path]) -> dict[Path, os.stat_result]:
+    """Stat many paths in one pass, skipping failures."""
+    results: dict[Path, os.stat_result] = {}
+    for p in paths:
+        try:
+            results[p] = p.stat()
+        except OSError:
+            continue
+    return results
+
+
 class _TreeBuilder:
     """Walk a directory tree and produce a nested dict + Rich tree widget."""
 
@@ -76,6 +93,9 @@ class _TreeBuilder:
         files_only: bool,
         show_hidden: bool,
         respect_gitignore: bool,
+        show_permissions: bool,
+        show_sizes: bool,
+        sort_key: str,
         follow_symlinks: bool = False,
     ) -> None:
         self.max_depth = max_depth
@@ -83,11 +103,37 @@ class _TreeBuilder:
         self.files_only = files_only
         self.show_hidden = show_hidden
         self.respect_gitignore = respect_gitignore
+        self.show_permissions = show_permissions
+        self.show_sizes = show_sizes
+        self.sort_key = sort_key
         self.follow_symlinks = follow_symlinks
         self.dir_count = 0
         self.file_count = 0
         self.total_size = 0
         self._visited: set[int] = set()
+
+    # -- sorting helpers ------------------------------------------------
+
+    def _sort_entries(
+        self,
+        entries: list[tuple[str, Path]],
+        *,
+        stat_cache: dict[Path, os.stat_result] | None = None,
+    ) -> list[tuple[str, Path]]:
+        """Sort a list of (name, path) tuples according to *self.sort_key*."""
+        if self.sort_key == "name":
+            return sorted(entries, key=lambda t: t[0].lower())
+        if self.sort_key == "size":
+            cache = stat_cache or {}
+            return sorted(entries, key=lambda t: cache.get(t[1], t[1].stat()).st_size, reverse=True)
+        if self.sort_key == "date":
+            cache = stat_cache or {}
+            return sorted(
+                entries,
+                key=lambda t: cache.get(t[1], t[1].stat()).st_mtime,
+                reverse=True,
+            )
+        return sorted(entries, key=lambda t: t[0].lower())
 
     # -- public API --------------------------------------------------------
 
@@ -181,7 +227,7 @@ class _TreeBuilder:
             else:
                 files.append((entry_name, entry_path, stat_result))
 
-        dirs.sort(key=lambda t: t[0].lower())
+        dirs = self._sort_entries(dirs)
         files.sort(key=lambda t: t[0].lower())
 
         if not self.files_only:
@@ -200,6 +246,8 @@ class _TreeBuilder:
                     "type": "symlink" if is_link else "file",
                     "size": st.st_size,
                 }
+                if self.show_permissions:
+                    file_node["permissions"] = _format_permissions(st.st_mode)
                 if is_link:
                     try:
                         file_node["target"] = str(path.resolve())
@@ -259,7 +307,7 @@ class _TreeBuilder:
             else:
                 files.append((entry_name, entry_path, stat_result))
 
-        dirs.sort(key=lambda t: t[0].lower())
+        dirs = self._sort_entries(dirs)
         files.sort(key=lambda t: t[0].lower())
 
         from rich.text import Text
@@ -276,23 +324,27 @@ class _TreeBuilder:
                 self.file_count += 1
                 self.total_size += st.st_size
                 is_link = path.is_symlink()
-                size_str = _human_size(st.st_size)
+                parts: list[tuple[str, str]] = []
+
+                if self.show_permissions:
+                    perms = _format_permissions(st.st_mode)
+                    parts.append((f"{perms} ", "dim"))
+
+                parts.append((name, "bold cyan" if is_link else "bold white"))
+
                 if is_link:
                     try:
                         target = str(path.resolve())
                     except OSError:
                         target = "?"
-                    label = Text.assemble(
-                        (name, "bold cyan"),
-                        (" -> ", "dim"),
-                        (target, "magenta"),
-                        (f"  [{size_str}]", "dim"),
-                    )
-                else:
-                    label = Text.assemble(
-                        (name, "bold white"),
-                        (f"  [{size_str}]", "dim"),
-                    )
+                    parts.append((" -> ", "dim"))
+                    parts.append((target, "magenta"))
+
+                if self.show_sizes:
+                    size_str = _human_size(st.st_size)
+                    parts.append((f"  [{size_str}]", "dim"))
+
+                label = Text.assemble(*parts)
                 rich_tree.add(label)
 
 
@@ -338,6 +390,13 @@ def tree_cmd(
     respect_gitignore: Annotated[
         bool, typer.Option("--gitignore", help="Respect .gitignore rules.")
     ] = True,
+    show_permissions: Annotated[
+        bool, typer.Option("--permissions", "-p", help="Show file permissions.")
+    ] = False,
+    show_sizes: Annotated[bool, typer.Option("--sizes", "-s", help="Show file sizes.")] = False,
+    sort_by: Annotated[
+        str, typer.Option("--sort", help="Sort entries: name, size, or date.")
+    ] = "name",
     json_output: Annotated[bool, typer.Option("--json", "-j", help="Output as JSON.")] = False,
 ) -> None:
     """Display directory tree structure."""
@@ -354,12 +413,19 @@ def tree_cmd(
 
     use_json = json_output or obj.json_mode
 
+    if sort_by not in ("name", "size", "date"):
+        print_error(f"Invalid sort key: {sort_by!r}. Choose from: name, size, date")
+        raise typer.Exit(code=1)
+
     builder = _TreeBuilder(
         max_depth=depth,
         dirs_only=dirs_only,
         files_only=files_only,
         show_hidden=show_hidden,
         respect_gitignore=respect_gitignore,
+        show_permissions=show_permissions,
+        show_sizes=show_sizes,
+        sort_key=sort_by,
     )
 
     if use_json:

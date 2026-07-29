@@ -95,7 +95,7 @@ class TestJsonServiceQuery:
 
     def test_query_array(self) -> None:
         data = '{"items": [10, 20, 30]}'
-        assert JsonService.query(data, "items.1") == 20
+        assert JsonService.query(data, "items[1]") == 20
 
     def test_query_missing_key(self) -> None:
         data = '{"a": 1}'

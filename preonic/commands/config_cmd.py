@@ -6,7 +6,10 @@ configuration file.
 
 from __future__ import annotations
 
-import json
+import json as json_mod
+import shutil
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Annotated, Any
 
 import typer
@@ -21,7 +24,7 @@ def _output(ctx: typer.Context, data: dict[str, Any], human_fn: Any = None) -> N
     """Output data as JSON or via the human function."""
     obj = get_context(ctx)
     if obj.json_mode:
-        console.print(json.dumps(data, indent=2, default=str))
+        console.print(json_mod.dumps(data, indent=2, default=str))
     elif human_fn is not None:
         human_fn()
     else:
@@ -41,7 +44,7 @@ def show(
     data = config.model_dump()
 
     if obj.json_mode:
-        console.print(json.dumps(data, indent=2, default=str))
+        console.print(json_mod.dumps(data, indent=2, default=str))
         return
 
     from rich.panel import Panel
@@ -74,7 +77,7 @@ def get(
         raise typer.Exit(code=1) from exc
 
     if obj.json_mode:
-        console.print(json.dumps({key: value}, indent=2, default=str))
+        console.print(json_mod.dumps({key: value}, indent=2, default=str))
     else:
         console.print(f"  [bold cyan]{key}[/] = {value}")
 
@@ -96,7 +99,7 @@ def set_(
         raise typer.Exit(code=1) from exc
 
     if obj.json_mode:
-        console.print(json.dumps({"set": key, "value": value}, indent=2))
+        console.print(json_mod.dumps({"set": key, "value": value}, indent=2))
     else:
         print_success(f"Set [bold]{key}[/] = {value}")
 
@@ -117,7 +120,7 @@ def unset(
         raise typer.Exit(code=1) from exc
 
     if obj.json_mode:
-        console.print(json.dumps({"unset": key}, indent=2))
+        console.print(json_mod.dumps({"unset": key}, indent=2))
     else:
         print_success(f"Reset [bold]{key}[/] to default")
 
@@ -168,7 +171,7 @@ def reset(
 
     if not force and not confirm_prompt("Reset configuration to defaults?"):
         if obj.json_mode:
-            console.print(json.dumps({"cancelled": True}, indent=2))
+            console.print(json_mod.dumps({"cancelled": True}, indent=2))
         else:
             console.print("Cancelled.")
         raise typer.Exit()
@@ -177,7 +180,7 @@ def reset(
 
     if obj.json_mode:
         console.print(
-            json.dumps({"reset": True, "backup": str(backup) if backup else None}, indent=2)
+            json_mod.dumps({"reset": True, "backup": str(backup) if backup else None}, indent=2)
         )
     else:
         if backup:
@@ -197,7 +200,7 @@ def path(
     config_path = ConfigurationService.get_config_path()
 
     if obj.json_mode:
-        console.print(json.dumps({"path": str(config_path)}, indent=2))
+        console.print(json_mod.dumps({"path": str(config_path)}, indent=2))
     else:
         console.print(str(config_path))
 
@@ -214,7 +217,7 @@ def validate(
 
     if obj.json_mode:
         console.print(
-            json.dumps(
+            json_mod.dumps(
                 {
                     "valid": result.valid,
                     "message": result.message,
@@ -227,4 +230,182 @@ def validate(
         print_success(result.message or "Configuration is valid")
     else:
         print_error(f"Configuration is invalid: {'; '.join(result.errors)}")
+        raise typer.Exit(code=1)
+
+
+@app.command()
+def backup(
+    ctx: typer.Context,
+) -> None:
+    """Backup current configuration to ~/.config/preonic/config_backups/."""
+    from preonic.services.configuration import ConfigurationService
+
+    obj = get_context(ctx)
+    manager = ConfigurationService.get_manager()
+    config_path = manager.config_file
+
+    if not config_path.is_file():
+        print_error(f"Config file not found: {config_path}")
+        raise typer.Exit(code=1)
+
+    backup_dir = Path.home() / ".config" / "preonic" / "config_backups"
+
+    try:
+        backup_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        print_error(f"Failed to create backup directory: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    timestamp = datetime.now(tz=UTC).strftime("%Y%m%d_%H%M%S")
+    backup_path = backup_dir / f"config_{timestamp}.yaml"
+
+    try:
+        shutil.copy2(config_path, backup_path)
+    except OSError as exc:
+        print_error(f"Failed to backup config: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    data: dict[str, Any] = {
+        "backup": str(backup_path),
+        "source": str(config_path),
+        "timestamp": timestamp,
+    }
+
+    if obj.json_mode:
+        console.print(json_mod.dumps(data, indent=2))
+        return
+
+    print_success(f"Config backed up to {backup_path}")
+
+
+@app.command()
+def restore(
+    ctx: typer.Context,
+    backup_name: Annotated[str, typer.Argument(help="Backup filename (stem or full name).")],
+) -> None:
+    """Restore configuration from a backup."""
+    from preonic.services.configuration import ConfigurationService
+
+    obj = get_context(ctx)
+    backup_dir = Path.home() / ".config" / "preonic" / "config_backups"
+
+    if not backup_dir.is_dir():
+        print_error(f"Backup directory not found: {backup_dir}")
+        raise typer.Exit(code=1)
+
+    backup_path = backup_dir / backup_name
+    if not backup_path.suffix:
+        backup_path = backup_path.with_suffix(".yaml")
+    if not backup_path.is_file():
+        print_error(f"Backup not found: {backup_path}")
+        raise typer.Exit(code=1)
+
+    manager = ConfigurationService.get_manager()
+    config_path = manager.config_file
+
+    try:
+        shutil.copy2(backup_path, config_path)
+    except OSError as exc:
+        print_error(f"Failed to restore config: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    result = ConfigurationService.validate_config()
+
+    data: dict[str, Any] = {
+        "backup": str(backup_path),
+        "config": str(config_path),
+        "valid": result.valid,
+    }
+
+    if obj.json_mode:
+        console.print(json_mod.dumps(data, indent=2))
+        return
+
+    if result.valid:
+        print_success(f"Config restored from {backup_path.name}")
+    else:
+        print_success(f"Config restored from {backup_path.name} (validation warning)")
+        print_error(f"Validation: {'; '.join(result.errors)}")
+
+
+@app.command()
+def migrate(
+    ctx: typer.Context,
+) -> None:
+    """Migrate configuration from an older version format."""
+    from preonic.services.configuration import ConfigurationService
+
+    obj = get_context(ctx)
+    manager = ConfigurationService.get_manager()
+    config_path = manager.config_file
+
+    if not config_path.is_file():
+        print_error(f"Config file not found: {config_path}")
+        raise typer.Exit(code=1)
+
+    try:
+        import yaml
+
+        raw_text = config_path.read_text(encoding="utf-8")
+        raw = yaml.safe_load(raw_text)
+    except (yaml.YAMLError, OSError) as exc:
+        print_error(f"Failed to read config: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    if not isinstance(raw, dict):
+        print_error("Config file is not a valid YAML mapping.")
+        raise typer.Exit(code=1)
+
+    current_version = raw.get("version", 1)
+
+    if current_version == 1:
+        if "output" not in raw:
+            raw["output"] = {}
+        if "json" in raw["output"] and "json_mode" not in raw["output"]:
+            raw["output"]["json_mode"] = raw["output"].pop("json")
+        if "update" not in raw:
+            raw["update"] = {"check": True}
+        raw["version"] = 2
+        migrated = True
+    else:
+        migrated = False
+
+    if not migrated:
+        data_mig: dict[str, Any] = {
+            "version": current_version,
+            "migrated": False,
+            "message": "Configuration is already at the latest version.",
+        }
+        if obj.json_mode:
+            console.print(json_mod.dumps(data_mig, indent=2))
+        else:
+            print_success("Configuration is already at the latest version.")
+        return
+
+    try:
+        import yaml
+
+        new_text = yaml.safe_dump(raw, default_flow_style=False, sort_keys=False)
+        config_path.write_text(new_text, encoding="utf-8")
+    except (yaml.YAMLError, OSError) as exc:
+        print_error(f"Failed to write migrated config: {exc}")
+        raise typer.Exit(code=1) from exc
+
+    result = ConfigurationService.validate_config()
+
+    data_mig2: dict[str, Any] = {
+        "from_version": current_version,
+        "to_version": raw.get("version"),
+        "migrated": True,
+        "valid": result.valid,
+    }
+
+    if obj.json_mode:
+        console.print(json_mod.dumps(data_mig2, indent=2))
+        return
+
+    if result.valid:
+        print_success(f"Migrated config from v{current_version} to v{raw.get('version')}")
+    else:
+        print_error(f"Migration completed but validation failed: {'; '.join(result.errors)}")
         raise typer.Exit(code=1)

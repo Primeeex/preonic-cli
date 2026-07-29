@@ -217,16 +217,21 @@ def metadata(
 @app.command()
 def batch(
     ctx: typer.Context,
-    files: Annotated[list[str], typer.Argument(help="Image file paths.")],
-    output_dir: Annotated[
-        str | None, typer.Option("--output-dir", "-o", help="Output directory.")
-    ] = None,
+    input_dir: Annotated[str, typer.Argument(help="Input directory of images.")],
+    output_dir: Annotated[str, typer.Argument(help="Output directory for results.")],
+    operation: Annotated[
+        str,
+        typer.Option(
+            "--operation",
+            help="Operation to perform: resize, convert, grayscale.",
+        ),
+    ] = "compress",
     quality: Annotated[int, typer.Option("--quality", "-q", help="Output quality (1-100).")] = 85,
     max_width: Annotated[
         int | None, typer.Option("--max-width", "-w", help="Maximum width in pixels.")
     ] = None,
     max_height: Annotated[
-        int | None, typer.Option("--max-height", "-h", help="Maximum height in pixels.")
+        int | None, typer.Option("--max-height", help="Maximum height in pixels.")
     ] = None,
     convert_to: Annotated[
         str | None, typer.Option("--convert", "-c", help="Convert to format: jpg, png, webp.")
@@ -248,46 +253,113 @@ def batch(
         typer.Option("--force", "-f", help="Force overwrite without confirmation."),
     ] = False,
 ) -> None:
-    """Batch process multiple images."""
+    """Batch process images from input_dir to output_dir."""
     from preonic.services.image_service import ImageService
 
     obj = get_context(ctx)
-    paths = [Path(f) for f in files]
+    in_path = Path(input_dir)
+    out_path = Path(output_dir)
+
+    if not in_path.is_dir():
+        print_error(f"Input directory not found: {input_dir}")
+        raise typer.Exit(code=1)
+
+    if operation not in ("resize", "convert", "grayscale", "compress"):
+        print_error(f"Unknown operation: {operation}. Use resize, convert, grayscale, or compress.")
+        raise typer.Exit(code=1)
 
     if dry_run:
+        discovered = ImageService.discover_images(in_path, recursive=recursive)
         if obj.json_mode:
             console.print(
                 json_mod.dumps(
                     {
                         "dry_run": True,
-                        "files": files,
-                        "output_dir": str(output_dir) if output_dir else None,
+                        "input_dir": str(in_path),
+                        "output_dir": str(out_path),
+                        "operation": operation,
+                        "file_count": len(discovered),
                     },
                     indent=2,
                 )
             )
         else:
-            print_info(f"[DRY RUN] Would process {len(paths)} file(s)")
+            print_info(f"[DRY RUN] Would {operation} {len(discovered)} file(s) → {out_path}")
         return
 
-    results = ImageService.batch(
-        paths,
-        output_dir=Path(output_dir) if output_dir else None,
-        quality=quality,
-        max_width=max_width,
-        max_height=max_height,
-        convert_to=convert_to,
-        overwrite=overwrite or force,
-        preserve_metadata=preserve_metadata,
-        recursive=recursive,
-    )
+    discovered = ImageService.discover_images(in_path, recursive=recursive)
+    if not discovered:
+        print_info(f"No images found in {input_dir}")
+        return
+
+    out_path.mkdir(parents=True, exist_ok=True)
+
+    results: list[dict[str, object]] = []
+    for src in discovered:
+        rel = src.relative_to(in_path) if recursive else Path(src.name)
+        dst = out_path / rel
+
+        if operation == "grayscale":
+            dst = dst.with_suffix(".png")
+        elif operation == "convert" and convert_to:
+            dst = dst.with_suffix(f".{convert_to}")
+
+        dst.parent.mkdir(parents=True, exist_ok=True)
+
+        try:
+            if operation == "compress":
+                r = ImageService.compress(
+                    src,
+                    dst,
+                    quality=quality,
+                    max_width=max_width,
+                    max_height=max_height,
+                    overwrite=overwrite or force,
+                    preserve_metadata=preserve_metadata,
+                )
+                r["status"] = "compressed"
+                results.append(r)
+            elif operation == "convert":
+                target = convert_to or dst.suffix.lstrip(".")
+                if not target:
+                    print_error("Use --convert to specify target format.")
+                    raise typer.Exit(code=1)
+                dst = dst.with_suffix(f".{target}")
+                r = ImageService.convert(src, dst, quality=quality, overwrite=overwrite or force)
+                r["status"] = "converted"
+                results.append(r)
+            elif operation == "resize":
+                r = ImageService.resize(
+                    src,
+                    dst,
+                    max_width=max_width,
+                    max_height=max_height,
+                    overwrite=overwrite or force,
+                )
+                r["status"] = "resized"
+                results.append(r)
+            elif operation == "grayscale":
+                from PIL import Image
+
+                with Image.open(src) as img:
+                    gray = img.convert("L")
+                    gray.save(dst)
+                r = {
+                    "path": str(dst),
+                    "original_size": src.stat().st_size,
+                    "new_size": dst.stat().st_size,
+                    "status": "grayscale",
+                }
+                results.append(r)
+        except Exception as exc:
+            results.append({"path": str(src), "error": str(exc)})
 
     if obj.json_mode:
         console.print(json_mod.dumps(results, indent=2, default=str))
     else:
         success_count = sum(1 for r in results if "error" not in r)
         error_count = sum(1 for r in results if "error" in r)
-        print_info(f"Processed: {success_count} succeeded, {error_count} failed")
+        print_info(f"Processed: {success_count} succeeded, {error_count} failed → {out_path}")
 
         for r in results:
             if "error" in r:
@@ -550,3 +622,89 @@ def grayscale(
         console.print(json_mod.dumps(result, indent=2))
     else:
         print_success(f"Converted to grayscale ({new_size / 1024:.1f} KB) → {out_path}")
+
+
+@app.command()
+def duplicates(
+    ctx: typer.Context,
+    directory: Annotated[str, typer.Argument(help="Directory to scan for duplicate images.")],
+    recursive: Annotated[bool, typer.Option("--recursive", "-r", help="Scan recursively.")] = False,
+) -> None:
+    """Find duplicate images using file-size and chunk-based heuristic."""
+    from collections import defaultdict
+
+    from preonic.services.image_service import ImageService
+
+    obj = get_context(ctx)
+    dir_path = Path(directory)
+
+    if not dir_path.is_dir():
+        print_error(f"Directory not found: {directory}")
+        raise typer.Exit(code=1)
+
+    images = ImageService.discover_images(dir_path, recursive=recursive)
+    if not images:
+        print_info("No images found.")
+        return
+
+    def _chunk_signature(path: Path, chunk_size: int = 8192) -> bytes:
+        size = path.stat().st_size
+        with open(path, "rb") as f:
+            head = f.read(min(chunk_size, size))
+            if size > chunk_size:
+                f.seek(-min(chunk_size, size), 2)
+                tail = f.read()
+            else:
+                tail = b""
+        return head + tail
+
+    size_groups: dict[int, list[Path]] = defaultdict(list)
+    for img in images:
+        try:
+            size_groups[img.stat().st_size].append(img)
+        except OSError:
+            continue
+
+    dup_groups: list[list[Path]] = []
+    for _size, candidates in size_groups.items():
+        if len(candidates) < 2:
+            continue
+        sig_map: dict[bytes, list[Path]] = defaultdict(list)
+        for p in candidates:
+            try:
+                sig = _chunk_signature(p)
+            except OSError:
+                continue
+            sig_map[sig].append(p)
+        for _sig, group in sig_map.items():
+            if len(group) >= 2:
+                dup_groups.append(sorted(group))
+
+    if obj.json_mode:
+        result = [
+            {
+                "hash": i,
+                "count": len(group),
+                "files": [str(p) for p in group],
+            }
+            for i, group in enumerate(dup_groups)
+        ]
+        console.print(json_mod.dumps(result, indent=2, default=str))
+    else:
+        if not dup_groups:
+            print_success("No duplicate images found.")
+        else:
+            from rich.table import Table
+
+            table = Table(title="Duplicate Images")
+            table.add_column("Group", style="bold")
+            table.add_column("Files", overflow="fold")
+            table.add_column("Size", justify="right")
+
+            for i, group in enumerate(dup_groups, 1):
+                size_kb = group[0].stat().st_size / 1024
+                files_str = "\n".join(str(p) for p in group)
+                table.add_row(str(i), files_str, f"{size_kb:.1f} KB")
+
+            console.print(table)
+            print_info(f"Found {len(dup_groups)} duplicate group(s) across {len(images)} images.")

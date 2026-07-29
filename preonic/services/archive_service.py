@@ -47,6 +47,37 @@ class ArchiveService:
         return 1, stat.st_size
 
     # ------------------------------------------------------------------
+    # Password detection
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def detect_password(archive: str) -> bool:
+        """Return True if *archive* is a password-protected zip.
+
+        Only works for zip archives; tar archives do not support encryption
+        at the format level.
+        """
+        archive_path = Path(archive)
+        if not archive_path.is_file():
+            raise CommandError(f"Archive not found: {archive}")
+
+        suffixes = archive_path.suffixes
+        if not any(".zip" in s for s in suffixes):
+            return False
+
+        try:
+            with zipfile.ZipFile(archive_path, "r") as zf:
+                for info in zf.infolist():
+                    if info.flag_bits & 0x1:
+                        return True
+        except zipfile.BadZipFile as exc:
+            raise CommandError(f"Invalid zip archive: {exc}") from exc
+        except OSError as exc:
+            raise CommandError(f"Failed to read archive: {exc}") from exc
+
+        return False
+
+    # ------------------------------------------------------------------
     # Zip
     # ------------------------------------------------------------------
 
@@ -56,27 +87,19 @@ class ArchiveService:
         output: str,
         *,
         overwrite: bool = False,
+        compress_level: int = 6,
         progress_callback: Callable[[str], None] | None = None,
     ) -> dict[str, Any]:
         """Create a zip archive from the given files and/or directories.
 
         Parameters
         ----------
-        source_paths:
-            List of file or directory paths to include.
-        output:
-            Destination zip file path.
-        overwrite:
-            If *True*, overwrite an existing output file.
-        progress_callback:
-            Optional callable invoked with the relative path of each file
-            as it is added.
-
-        Returns
-        -------
-        dict
-            ``{"archive", "file_count", "total_size_bytes", "archive_size_bytes"}``
+        compress_level:
+            Compression level 0-9 (0 = store only, 9 = max compression).
         """
+        if not 0 <= compress_level <= 9:
+            raise CommandError(f"compress_level must be 0-9, got {compress_level}")
+
         paths = ArchiveService._validate_sources(source_paths)
         out = ArchiveService._resolve_output(output, overwrite=overwrite)
 
@@ -84,7 +107,9 @@ class ArchiveService:
         total_size = 0
 
         try:
-            with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+            with zipfile.ZipFile(
+                out, "w", zipfile.ZIP_DEFLATED, compresslevel=compress_level
+            ) as zf:
                 for base in paths:
                     if base.is_file():
                         zf.write(base, base.name)

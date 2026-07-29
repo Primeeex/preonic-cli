@@ -7,6 +7,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.0] — 2026-07-25
+
+### Added
+
+#### New Command Groups
+- `scheduler` — Cron-like job scheduling with persistent JSON storage, execution history, and manual triggers
+- `backup` — Compressed tar.gz backups with checksum verification, exclude patterns, and restore
+- `process` — Process management via psutil: list, inspect, kill, tree, search
+- `service` — Cross-platform system service management (systemd/launchctl/sc): list, status, start, stop, restart
+- `monitor` — Real-time system monitoring dashboards (system, CPU, memory, disk, network) with Rich Live
+- `log` — Log file reading, searching, following, and analysis with gzip support
+- `database` — SQLite database inspection, read-only queries, and CSV/JSON export
+- `script` — Preonic script runner with variable substitution, command chaining, and `set -e` support
+- `pipe` — JSON pipeline transformer with jq-like field extraction, filtering, mapping, sorting, deduplication
+
+#### Expanded Existing Commands
+- `env backup` / `env restore` / `env import` / `env snapshot-diff` — environment variable management
+- `config backup` / `config restore` / `config migrate` — configuration management
+- `security password-audit` / `security certificates` / `security hash-tree` — security analysis tools
+- `archive` — password detection, compress-level, Rich progress indicators
+- `tree --permissions` / `--sizes` / `--sort` — enhanced directory tree display
+- `http --auth` / `--cookie` / `--retry` / `--proxy` / `--insecure` — advanced HTTP client options
+- `image batch` — rewritten with directory-based input/output, `--operation`, `--max-width/height`, `--convert`
+- `image duplicates` — duplicate image detection
+- `json query` — enhanced with bracket syntax, wildcard, and multi-level paths
+- `json repair` — fix common JSON errors
+- `network ports --start` / `--end` — port range scanning
+- `system gpu` / `system temperature` / `system battery-health` — hardware monitoring
+- `dev regex-test` / `dev benchmark` / `dev port-check` / `dev dependency-tree` / `dev changelog` — developer tools
+
+### Changed
+- Version bumped to 1.2.0
+- 910 total tests (up from 823)
+- All new code passes ruff and mypy with no `# type: ignore` additions
+- JSON command output uses `typer.echo()` instead of `console.print()` to prevent Rich line-wrapping
+
+### Fixed
+- `FileService.delete()` now captures `is_dir` before deletion to prevent race conditions
+- `random bytes` uses `secrets.token_bytes()` instead of `random.randbytes()` for cryptographic safety
+- `benchmark cpu` uses `try/finally` for process pool cleanup
+- `hash_file` validates algorithm parameter and checks file existence before hashing
+- Port scanner records per-port error states instead of aborting on first failure
+- Network DNS/gateway now works cross-platform (Linux, macOS, Windows)
+- `benchmark filesystem` always cleans up created files even on error
+- Removed duplicate `path` registration in command registry
+
+---
+
 ## [1.1.0] — 2026-07-22
 
 ### Added

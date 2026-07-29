@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json as json_mod
+import logging
 import time
 import urllib.error
 import urllib.parse
@@ -18,6 +19,8 @@ __all__ = [
 
 _HEADER_PREFIX = "X-Preonic-Http"
 _MAX_REDIRECTS = 20
+
+log = logging.getLogger(__name__)
 
 
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -48,6 +51,10 @@ class HttpService:
         timeout: int = 30,
         follow_redirects: bool = True,
         save_to: str | None = None,
+        auth: tuple[str, str] | None = None,
+        cookies: dict[str, str] | None = None,
+        proxy_url: str | None = None,
+        verify_tls: bool = True,
     ) -> dict[str, Any]:
         method = method.upper()
 
@@ -60,6 +67,19 @@ class HttpService:
         }
         if headers:
             req_headers.update(headers)
+
+        # Basic auth
+        if auth is not None:
+            import base64
+
+            user, password = auth
+            credentials = base64.b64encode(f"{user}:{password}".encode()).decode()
+            req_headers["Authorization"] = f"Basic {credentials}"
+
+        # Cookies
+        if cookies:
+            cookie_str = "; ".join(f"{k}={v}" for k, v in cookies.items())
+            req_headers["Cookie"] = cookie_str
 
         encoded_body: bytes | None = None
         if body is not None:
@@ -76,11 +96,29 @@ class HttpService:
             method=method,
         )
 
-        opener: urllib.request.OpenerDirector
-        if follow_redirects:
-            opener = urllib.request.build_opener()
-        else:
-            opener = urllib.request.build_opener(_NoRedirectHandler)
+        handlers: list[urllib.request.BaseHandler] = []
+        if not follow_redirects:
+            handlers.append(_NoRedirectHandler())
+        if proxy_url:
+            handlers.append(
+                urllib.request.ProxyHandler(
+                    {
+                        "http": proxy_url,
+                        "https": proxy_url,
+                    }
+                )
+            )
+        if not verify_tls:
+            import ssl
+
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+            handlers.append(urllib.request.HTTPSHandler(context=ctx))
+
+        opener = (
+            urllib.request.build_opener(*handlers) if handlers else urllib.request.build_opener()
+        )
 
         start = time.monotonic()
         try:

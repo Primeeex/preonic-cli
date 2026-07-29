@@ -61,24 +61,40 @@ class JsonService:
 
     @staticmethod
     def query(text: str, key: str) -> Any:
-        """Query a JSON value by dot-notation key."""
+        """Query a JSON value by dot-notation key with wildcard support.
+
+        Supports `.key`, ``[index]``, and ``[*]`` (match all array elements).
+        """
+        import re
+
         data = json.loads(text)
-        parts = key.split(".")
-        current: Any = data
-        for part in parts:
-            if isinstance(current, dict):
-                if part not in current:
-                    raise KeyError(f"Key not found: {key}")
-                current = current[part]
-            elif isinstance(current, list):
+
+        def _resolve(obj: Any, segment: str, rest: list[str]) -> Any:
+            if segment == "[*]" and isinstance(obj, list):
+                return [_resolve(item, rest[0], rest[1:]) if rest else item for item in obj]
+            if segment.startswith("[") and segment.endswith("]"):
+                inner = segment[1:-1]
+                if inner == "*":
+                    if isinstance(obj, list):
+                        return [_resolve(item, rest[0], rest[1:]) if rest else item for item in obj]
+                    raise KeyError(f"Cannot wildcard-index {type(obj).__name__}")
                 try:
-                    idx = int(part)
+                    idx = int(inner)
                 except ValueError:
-                    raise KeyError(f"Cannot index list with non-integer: {part}") from None
-                current = current[idx]
-            else:
-                raise KeyError(f"Cannot traverse into {type(current).__name__}: {part}")
-        return current
+                    raise KeyError(f"Invalid array index: {inner}") from None
+                if not isinstance(obj, list) or idx < 0 or idx >= len(obj):
+                    raise IndexError(f"Array index out of range: {inner}")
+                return _resolve(obj[idx], rest[0], rest[1:]) if rest else obj[idx]
+            if isinstance(obj, dict):
+                if segment not in obj:
+                    raise KeyError(f"Key not found: {segment}")
+                return _resolve(obj[segment], rest[0], rest[1:]) if rest else obj[segment]
+            raise KeyError(f"Cannot traverse into {type(obj).__name__}: {segment}")
+
+        parts = re.findall(r"[^.\[\]]+|\[[^\]]*\]", key)
+        if not parts:
+            raise KeyError(f"Invalid key path: {key}")
+        return _resolve(data, parts[0], parts[1:])
 
     @staticmethod
     def _compare(a: Any, b: Any, *, path: str) -> dict[str, Any]:

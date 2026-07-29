@@ -1,4 +1,4 @@
-"""Tests for the new v1.1.0 services."""
+"""Tests for the new v1.2.0 services."""
 
 from __future__ import annotations
 
